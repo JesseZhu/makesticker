@@ -1,0 +1,236 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { Sparkles, ImageIcon, Download, Trash2, Calendar, LayoutGrid, Clock, ReceiptText, ArrowUpRight, Plus, Timer } from "lucide-react";
+import { motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { useI18n } from "@/components/i18n-provider";
+import { createClient } from "@/lib/supabase";
+import { getTransactionsAction } from "@/app/actions/user-actions";
+import { toast } from "sonner";
+import Link from "next/link";
+
+export default function ProfilePage() {
+  const { t } = useI18n();
+  const [user, setUser] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [memes, setMemes] = useState<any[]>([]);
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [txPage, setTxPage] = useState(0);
+  const [hasMoreTx, setHasMoreTx] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const supabase = createClient();
+
+  useEffect(() => {
+    const fetchData = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        window.location.href = "/login";
+        return;
+      }
+      setUser(user);
+
+      // Profile, Memes & Transactions
+      const [{ data: pData }, { data: mData }, initialTx] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).single(),
+        supabase.from('memes').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+        getTransactionsAction(0, 10)
+      ]);
+
+      setProfile(pData);
+      setMemes(mData || []);
+      setTransactions(initialTx || []);
+      setHasMoreTx((initialTx?.length || 0) === 10);
+      setIsLoading(false);
+    };
+    fetchData();
+  }, []);
+
+  const loadMoreTransactions = async () => {
+    setIsLoadingMore(true);
+    const nextPage = txPage + 1;
+    const newTx = await getTransactionsAction(nextPage, 10);
+    if (newTx.length < 10) setHasMoreTx(false);
+    setTransactions(prev => [...prev, ...newTx]);
+    setTxPage(nextPage);
+    setIsLoadingMore(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('memes').delete().eq('id', id);
+    if (!error) {
+      setMemes(memes.filter(m => m.id !== id));
+      toast.success("Meme deleted");
+    }
+  };
+
+  const getTxIcon = (status: string) => {
+    switch (status) {
+      case 'signup_bonus': return <Sparkles className="w-4 h-4 text-yellow-500" />;
+      case 'check_in': return <Calendar className="w-4 h-4 text-green-500" />;
+      case 'generation': return <ArrowUpRight className="w-4 h-4 text-red-500" />;
+      case 'expired': return <Timer className="w-4 h-4 text-zinc-400" />;
+      default: return <Plus className="w-4 h-4 text-primary" />;
+    }
+  };
+
+  if (isLoading) return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50/50 dark:bg-zinc-950 transition-colors">
+      <nav className="border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2 group">
+            <div className="bg-primary p-1.5 rounded-lg group-hover:scale-110 transition-transform">
+              <Sparkles className="w-5 h-5 text-primary-foreground" />
+            </div>
+            <span className="font-bold text-xl tracking-tight">MakeMeme</span>
+          </Link>
+          <div className="flex items-center gap-4">
+            <div className="bg-primary/10 px-4 py-1.5 rounded-full border border-primary/20 flex items-center gap-2">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <span className="text-sm font-black text-primary">{profile?.credits} {t("auth.credits")}</span>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-7xl mx-auto px-4 py-12 space-y-16">
+        {/* Profile Card */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 bg-card p-8 rounded-[2rem] border shadow-sm flex flex-col md:flex-row items-center gap-8 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -mr-16 -mt-16 blur-3xl" />
+            <div className="w-28 h-24 rounded-3xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-primary-foreground text-4xl font-black shadow-2xl rotate-3">
+              {user?.email?.[0].toUpperCase()}
+            </div>
+            <div className="text-center md:text-left flex-1 z-10">
+              <div className="flex flex-col md:flex-row items-center gap-3 mb-1">
+                <h1 className="text-3xl font-black tracking-tight">{user?.email?.split('@')[0]}</h1>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest ${profile?.plan === 'pro' ? 'bg-primary text-primary-foreground shadow-lg' : 'bg-muted text-muted-foreground'}`}>
+                  {profile?.plan || 'Basic'}
+                </span>
+              </div>
+              <p className="text-muted-foreground font-medium">{user?.email}</p>
+              <div className="mt-6 flex flex-wrap justify-center md:justify-start gap-3">
+                <div className="flex items-center gap-2 text-xs font-bold bg-muted/50 border px-4 py-2 rounded-2xl">
+                  <Clock className="w-4 h-4 text-primary" /> Joined {new Date(profile?.created_at).toLocaleDateString()}
+                </div>
+                <div className="flex items-center gap-2 text-xs font-bold bg-primary/5 text-primary border border-primary/10 px-4 py-2 rounded-2xl">
+                  <LayoutGrid className="w-4 h-4" /> {memes.length} Generations
+                </div>
+              </div>
+            </div>
+            <Button variant="ghost" className="rounded-2xl font-bold text-muted-foreground hover:text-destructive hover:bg-destructive/5" onClick={() => supabase.auth.signOut().then(() => window.location.href = "/")}>
+              Sign Out
+            </Button>
+          </div>
+
+          <div className="bg-card border rounded-[2rem] p-8 shadow-sm flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-4">
+              <ReceiptText className="w-8 h-8 text-primary/40" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Quick Audit</span>
+            </div>
+            <div>
+              <p className="text-4xl font-black tracking-tighter">{profile?.credits}</p>
+              <p className="text-sm font-bold text-muted-foreground uppercase">{t("auth.credits")} Available</p>
+            </div>
+            <Button className="w-full mt-6 rounded-2xl font-black uppercase tracking-wider h-12 shadow-xl shadow-primary/10">Top Up</Button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-12">
+          {/* Main Content */}
+          <div className="xl:col-span-8 space-y-8">
+            <h2 className="text-2xl font-black tracking-tight flex items-center gap-3">
+              <LayoutGrid className="w-7 h-7 text-primary" />
+              My Creations
+            </h2>
+            {memes.length === 0 ? (
+              <Card className="border-dashed border-2 rounded-[2rem] py-32 text-center bg-transparent">
+                <CardContent className="space-y-6">
+                  <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto"><ImageIcon className="w-10 h-10 text-muted-foreground/30" /></div>
+                  <p className="text-xl font-bold">No memes yet</p>
+                  <Link href="/"><Button size="lg" className="font-black uppercase tracking-widest rounded-2xl px-8 h-14">Start Creating</Button></Link>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                {memes.map((meme) => (
+                  <motion.div key={meme.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+                    <Card className="overflow-hidden border-2 border-border/50 hover:border-primary/40 transition-all bg-card shadow-lg rounded-[1.5rem] group">
+                      <div className="aspect-[4/5] relative bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
+                        <img src={meme.generated_url} className="w-full h-full object-cover transition-transform group-hover:scale-105 duration-700" />
+                        <div className="absolute top-3 inset-x-3 text-center pointer-events-none">
+                          <p className="text-white font-black text-xs uppercase drop-shadow-lg [text-stroke:0.5px_black]">{meme.captions?.top}</p>
+                        </div>
+                        <div className="absolute bottom-3 inset-x-3 text-center pointer-events-none">
+                          <p className="text-white font-black text-xs uppercase drop-shadow-lg [text-stroke:0.5px_black]">{meme.captions?.bottom}</p>
+                        </div>
+                      </div>
+                      <CardContent className="p-4 flex items-center justify-between bg-card/50">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[10px] font-black text-primary uppercase tracking-tighter">{meme.style}</span>
+                          <span className="text-[9px] font-bold text-muted-foreground opacity-60">{new Date(meme.created_at).toLocaleDateString()}</span>
+                        </div>
+                        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Button size="icon" variant="secondary" className="h-9 w-9 rounded-xl" onClick={() => window.open(meme.generated_url)}><Download className="w-4 h-4" /></Button>
+                          <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl text-destructive hover:bg-destructive/5" onClick={() => handleDelete(meme.id)}><Trash2 className="w-4 h-4" /></Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Activity Sidebar */}
+          <div className="xl:col-span-4 space-y-8">
+            <h2 className="text-2xl font-black tracking-tight flex items-center gap-3 text-muted-foreground/80">
+              <ReceiptText className="w-7 h-7 text-primary/60" />
+              Activity
+            </h2>
+            <div className="space-y-4">
+              {transactions.map((tx) => (
+                <motion.div key={tx.id} initial={{ x: 20, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
+                  <div className="bg-card border rounded-2xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">{getTxIcon(tx.status)}</div>
+                        <div>
+                          <p className="text-xs font-black uppercase tracking-tight">{tx.status.replace('_', ' ')}</p>
+                          <p className="text-[9px] font-bold text-muted-foreground opacity-60">{new Date(tx.created_at).toLocaleString()}</p>
+                        </div>
+                      </div>
+                      <div className={`font-black text-sm ${tx.credit_change > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                        {tx.credit_change > 0 ? '+' : ''}{tx.credit_change}
+                      </div>
+                    </div>
+                    {tx.expires_at && tx.credit_change > 0 && (
+                      <div className="mt-2 pt-2 border-t border-dashed flex items-center gap-1.5 text-[9px] font-bold text-amber-600/80 uppercase tracking-tighter">
+                        <Timer className="w-3 h-3" />
+                        Expires on {new Date(tx.expires_at).toLocaleDateString()}
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              ))}
+              
+              {hasMoreTx && (
+                <Button variant="outline" className="w-full rounded-2xl font-bold h-12" onClick={loadMoreTransactions} disabled={isLoadingMore}>
+                  {isLoadingMore ? <div className="w-4 h-4 border-2 border-t-transparent rounded-full animate-spin" /> : "Load older activity"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

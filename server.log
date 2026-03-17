@@ -1,0 +1,12 @@
+
+> makememe-clone@0.1.0 dev
+> next dev -p 3000
+
+▲ Next.js 16.1.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://10.0.0.31:3000
+- Environments: .env.local
+
+✓ Starting...
+✓ Ready in 647ms
+ GET /login 200 in 1606ms (compile: 1469ms, render: 138ms)

@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "features": "Features",
+    "pricing": "Pricing",
+    "faq": "FAQ",
+    "signIn": "Sign In"
+  },
+  "hero": {
+    "title": "AI Meme Generator – Online Meme Maker",
+    "subtitle": "Create Viral Memes in moments — Powered by Gemini 1.5"
+  },
+  "steps": {
+    "upload": "Upload Your Image",
+    "uploadHint": "Click or drag image to upload",
+    "uploadFormats": "Supports PNG, JPG, WEBP (Max 5MB)",
+    "pickStyle": "Pick an AI Style",
+    "generate": "Generate",
+    "aiModel": "AI Model",
+    "showCaptions": "Show Captions",
+    "autoText": "Auto-generate text",
+    "btnGenerate": "Generate Meme",
+    "btnGenerating": "Generating Magic..."
+  },
+  "preview": {
+    "title": "Live Preview",
+    "hint": "Upload image to preview",
+    "save": "Save",
+    "share": "Share"
+  },
+  "auth": {
+    "credits": "Credits"
+  },
+  "pricing": {
+    "title": "Choose Your Plan",
+    "subtitle": "Unlock more creative power with our premium plans",
+    "basic": {
+      "name": "Basic",
+      "price": "$0",
+      "period": "Forever",
+      "features": ["Free sign-up bonus", "Daily check-in credits", "30-day credit validity", "Standard AI models"]
+    },
+    "pro": {
+      "name": "Pro",
+      "price": "$9.9",
+      "period": "per Month",
+      "features": ["300 Credits included", "Monthly auto-renew", "30-day credit validity", "Priority AI processing"],
+      "button": "Subscribe Now"
+    },
+    "oneTime": {
+      "name": "One-Time",
+      "price": "$5",
+      "period": "per Purchase",
+      "features": ["50 Credits included", "Permanent validity", "No recurring fees", "Flexibility for occasional use"],
+      "button": "Buy Credits"
+    }
+  }
+}

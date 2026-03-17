@@ -1,0 +1,259 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import { Upload, ImageIcon, Sparkles, Wand2, Download, Share2, LogIn, User, CalendarCheck, Check, Zap, Rocket, Loader2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { toast } from "sonner";
+import { generateMemeAction } from "./actions/generate-meme";
+import { checkInAction, getCheckInStatus } from "./actions/user-actions";
+import { getCreemProductsAction, createCheckoutAction } from "./actions/creem-actions";
+import { createClient } from "@/lib/supabase";
+import { ModeToggle } from "@/components/mode-toggle";
+import { LanguageToggle } from "@/components/language-toggle";
+import { useI18n } from "@/components/i18n-provider";
+import Link from "next/link";
+
+const STYLES = [
+  { id: "ghibli", name: "Ghibli", image: "/styles/Ghibli.webp" },
+  { id: "pixar", name: "Pixar 3D", image: "/styles/Pixar3D.webp" },
+  { id: "pixel", name: "Pixel Art", image: "/styles/PixelArt.webp" },
+  { id: "clay", name: "Clay", image: "/styles/Clay.webp" },
+  { id: "comic", name: "Retro Comic", image: "/styles/RetroComic.webp" },
+  { id: "watercolor", name: "Soothing Watercolor", image: "/styles/SoothingWatercolor.webp" },
+  { id: "vaporwave", name: "Vaporwave", image: "/styles/VaporwaveMemphisPop.webp" },
+  { id: "cyberpunk", name: "Neon Cyberpunk", image: "/styles/Neon_Cyberpunk.webp" },
+];
+
+export default function HomePage() {
+  const { t } = useI18n();
+  const pricingRef = useRef<HTMLElement>(null);
+  const [selectedStyle, setSelectedStyle] = useState("ghibli");
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isPaying, setIsPaying] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [captions, setCaptions] = useState({ top: "", bottom: "" });
+  const [user, setUser] = useState<any>(null);
+  const [credits, setCredits] = useState<number | null>(null);
+  const [hasCheckedIn, setHasCheckedIn] = useState(false);
+  const [creemProducts, setCreemProducts] = useState<any[]>([]);
+  const supabase = createClient();
+
+  useEffect(() => {
+    const init = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      setUser(user);
+      if (user) {
+        const { data: profile } = await supabase.from('profiles').select('credits').eq('id', user.id).single();
+        setCredits(profile?.credits || 0);
+        const status = await getCheckInStatus();
+        setHasCheckedIn(status);
+      }
+      const res = await getCreemProductsAction();
+      if (res.success) {
+        setCreemProducts(res.products);
+      }
+    };
+    init();
+  }, []);
+
+  const scrollToPricing = () => pricingRef.current?.scrollIntoView({ behavior: "smooth" });
+
+  const handlePayment = async (type: 'pro' | 'oneTime') => {
+    if (!user) { toast.error(t("nav.signIn")); return; }
+    
+    setIsPaying(type);
+    
+    // 匹配逻辑：优先匹配 billing_type，辅助匹配名称
+    const product = creemProducts.find(p => {
+      if (type === 'pro') {
+        return p.billing_type === 'recurring' || p.name.toLowerCase().includes('pro');
+      }
+      if (type === 'oneTime') {
+        return p.billing_type === 'onetime' || p.name.toLowerCase().includes('purchase') || p.name.toLowerCase().includes('one');
+      }
+      return false;
+    });
+
+    if (!product) {
+      const names = creemProducts.map(p => `${p.name} (${p.billing_type})`).join(", ") || "None";
+      toast.error("Product configuration error", { 
+        description: `Could not find a ${type} product. Available: [${names}]` 
+      });
+      setIsPaying(null);
+      return;
+    }
+
+    const res = await createCheckoutAction(product.id);
+    if (res.success && res.checkoutUrl) {
+      window.location.href = res.checkoutUrl; // 直接在当前窗口跳转，体验更好
+    } else {
+      toast.error("Payment failed", { description: res.error });
+      setIsPaying(null);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!user) { toast.error(t("nav.signIn")); return; }
+    if (!file) { toast.error(t("steps.upload")); return; }
+    setIsGenerating(true);
+    const formData = new FormData();
+    formData.append("image", file);
+    formData.append("style", selectedStyle);
+    const result = await generateMemeAction(formData);
+    if (result.success) {
+      setCaptions(result.captions);
+      if (result.imageUrl) setPreviewUrl(result.imageUrl);
+      setCredits(prev => (prev !== null ? prev - 1 : null));
+      toast.success("Meme created!");
+    } else { toast.error(result.error); }
+    setIsGenerating(false);
+  };
+
+  // 辅助函数：将分转换为显示价格
+  const formatPrice = (cents: number, currency: string = 'USD') => {
+    const amount = cents / 100;
+    if (currency === 'USD') {
+      return `$${amount.toFixed(2)}`;
+    }
+    return `${currency} ${amount.toFixed(2)}`;
+  };
+
+  // 从 Creem 产品中提取 Pro 订阅和一次性购买产品
+  const proProduct = creemProducts.find(p => p.billing_type === 'recurring');
+  const oneTimeProduct = creemProducts.find(p => p.billing_type === 'onetime');
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Navbar */}
+      <nav className="border-b bg-background/80 backdrop-blur-md sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-8">
+            <div className="flex items-center gap-2">
+              <div className="bg-primary p-1.5 rounded-lg"><Sparkles className="w-5 h-5 text-primary-foreground" /></div>
+              <span className="font-bold text-xl tracking-tight">MakeMeme</span>
+            </div>
+            <div className="hidden md:flex items-center gap-6">
+              <button onClick={scrollToPricing} className="text-sm font-bold text-muted-foreground hover:text-primary transition-colors uppercase tracking-widest">{t("nav.pricing")}</button>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            {user && !hasCheckedIn && (
+              <Button variant="outline" size="sm" className="rounded-full gap-2 bg-primary/5 border-primary/20 text-primary font-bold transition-all" onClick={async () => { const r = await checkInAction(); if (r.success) { setHasCheckedIn(true); setCredits(prev => (prev !== null ? prev+1 : prev)); toast.success("+1 Credit!"); } }}>
+                <CalendarCheck className="w-4 h-4" /><span>Check-in</span>
+              </Button>
+            )}
+            <LanguageToggle />
+            <ModeToggle />
+            {user ? (
+              <div className="flex items-center gap-3">
+                <div className="bg-primary/10 px-3 py-1 rounded-full border border-primary/20 flex items-center gap-2">
+                  <Sparkles className="w-3 h-3 text-primary animate-pulse" />
+                  <span className="text-xs font-bold text-primary">{credits} {t("auth.credits")}</span>
+                </div>
+                <Link href="/profile">
+                  <div className="bg-muted w-10 h-10 rounded-full flex items-center justify-center hover:ring-2 ring-primary/20 transition-all cursor-pointer font-bold text-primary uppercase text-sm">{user.email?.[0]}</div>
+                </Link>
+              </div>
+            ) : (
+              <Button asChild variant="outline" size="sm" className="gap-2 font-bold rounded-full">
+                <Link href="/login"><LogIn className="w-4 h-4" /> {t("nav.signIn")}</Link>
+              </Button>
+            )}
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-7xl mx-auto px-4 py-12 md:py-20 space-y-32">
+        {/* Generator */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+          <div className="lg:col-span-8 space-y-12">
+            <section>
+              <div className="flex items-center gap-3 mb-6"><div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">1</div><h3 className="text-xl font-bold tracking-tight">{t("steps.upload")}</h3></div>
+              <label className="group relative border-2 border-dashed border-border hover:border-primary/50 transition-all rounded-3xl p-12 flex flex-col items-center justify-center gap-4 bg-card/50 cursor-pointer overflow-hidden shadow-sm">
+                <AnimatePresence>{previewUrl && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="absolute inset-0"><img src={previewUrl} className="w-full h-full object-cover blur-[4px] opacity-20" /></motion.div>}</AnimatePresence>
+                <div className="p-5 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-all z-10"><Upload className="w-8 h-8 text-primary" /></div>
+                <div className="text-center z-10"><p className="font-bold text-lg">{file ? file.name : t("steps.uploadHint")}</p><p className="text-sm text-muted-foreground mt-1">{t("steps.uploadFormats")}</p></div>
+                <input type="file" className="hidden" accept="image/*" onChange={(e) => { const s = e.target.files?.[0]; if (s) { setFile(s); setPreviewUrl(URL.createObjectURL(s)); } }} />
+              </label>
+            </section>
+
+            <section>
+              <div className="flex items-center gap-3 mb-6"><div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">2</div><h3 className="text-xl font-bold tracking-tight">{t("steps.pickStyle")}</h3></div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {STYLES.map((style) => (
+                  <button key={style.id} onClick={() => setSelectedStyle(style.id)} className={`relative aspect-square rounded-2xl overflow-hidden border-2 transition-all ${selectedStyle === style.id ? "border-primary ring-4 ring-primary/10 scale-95" : "border-border hover:border-primary/40 bg-card"}`}>
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent z-10 opacity-60" />
+                    <img src={style.image} className="w-full h-full object-cover transition-transform duration-500 hover:scale-110" onError={(e) => { (e.target as HTMLImageElement).src = `https://api.dicebear.com/7.x/shapes/svg?seed=${style.id}`; }} />
+                    <span className="absolute bottom-3 left-3 right-3 text-[10px] font-bold text-white z-20 truncate uppercase drop-shadow-md">{style.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section>
+              <div className="flex items-center gap-3 mb-6"><div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">3</div><h3 className="text-xl font-bold tracking-tight">{t("steps.generate")}</h3></div>
+              <Card className="bg-card/50 shadow-lg p-8 space-y-8 rounded-[2rem]">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div className="space-y-2.5"><Label className="text-sm font-bold opacity-80">{t("steps.aiModel")}</Label><Select defaultValue="gemini-flash"><SelectTrigger className="bg-background/50 h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="gemini-flash">Gemini 1.5 Flash (1 Credit)</SelectItem><SelectItem value="gemini-pro">Gemini 1.5 Pro (3 Credits)</SelectItem></SelectContent></Select></div>
+                  <div className="flex items-center justify-between p-5 bg-muted/30 rounded-2xl border"><div className="space-y-0.5"><Label className="text-sm font-bold opacity-80">{t("steps.showCaptions")}</Label><p className="text-[10px] text-muted-foreground uppercase font-bold">{t("steps.autoText")}</p></div><Switch checked={showCaptions} onCheckedChange={setShowCaptions} /></div>
+                </div>
+                <Button size="lg" className="w-full h-16 text-lg font-black uppercase gap-3 shadow-2xl rounded-2xl" onClick={handleGenerate} disabled={isGenerating}>
+                  {isGenerating ? <Wand2 className="animate-spin" /> : <Wand2 />} {isGenerating ? t("steps.btnGenerating") : t("steps.btnGenerate")}
+                </Button>
+              </Card>
+            </section>
+          </div>
+
+          <div className="lg:col-span-4 lg:sticky lg:top-24 h-fit">
+            <h3 className="text-xl font-bold tracking-tight mb-6 flex items-center gap-2 uppercase text-muted-foreground/80 text-sm"><ImageIcon className="w-4 h-4" /> {t("preview.title")}</h3>
+            <Card className="overflow-hidden border-2 border-primary/10 bg-card shadow-2xl rounded-3xl relative aspect-[4/5] flex items-center justify-center">
+              {previewUrl ? <img src={previewUrl} className="w-full h-full object-cover" /> : <div className="text-center p-8"><ImageIcon className="w-16 h-12 text-muted-foreground/20 mx-auto mb-4" /><p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-50">{t("preview.hint")}</p></div>}
+              {showCaptions && captions.top && <div className="absolute top-6 inset-x-4 text-center pointer-events-none"><p className="text-white font-black text-3xl uppercase leading-[0.9] drop-shadow-[0_3px_3px_rgba(0,0,0,1)] [text-stroke:1.5px_black] px-2">{captions.top}</p></div>}
+              {showCaptions && captions.bottom && <div className="absolute bottom-6 inset-x-4 text-center pointer-events-none"><p className="text-white font-black text-3xl uppercase leading-[0.9] drop-shadow-[0_3px_3px_rgba(0,0,0,1)] [text-stroke:1.5px_black] px-2">{captions.bottom}</p></div>}
+            </Card>
+          </div>
+        </div>
+
+        {/* Pricing Section */}
+        <section ref={pricingRef} className="py-20 scroll-mt-20">
+          <div className="text-center mb-16 space-y-4"><h2 className="text-4xl md:text-5xl font-black tracking-tight">{t("pricing.title")}</h2><p className="text-muted-foreground text-lg">{t("pricing.subtitle")}</p></div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <Card className="rounded-[2.5rem] border-2 shadow-sm flex flex-col overflow-hidden relative group hover:shadow-xl transition-all">
+              <CardHeader className="p-8 pb-4"><CardTitle className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground">{t("pricing.basic.name")}</CardTitle><div className="mt-4 flex items-baseline gap-1"><span className="text-5xl font-black">{t("pricing.basic.price")}</span><span className="text-muted-foreground font-bold">{t("pricing.basic.period")}</span></div></CardHeader>
+              <CardContent className="p-8 pt-4 flex-1 space-y-4">{t("pricing.basic.features", { returnObjects: true }).map((f: string) => <div key={f} className="flex items-start gap-3 text-sm font-medium"><div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center mt-0.5"><Check className="w-3 h-3 text-muted-foreground" /></div><span>{f}</span></div>)}</CardContent>
+              <CardFooter className="p-8 pt-0"><Button variant="secondary" className="w-full h-12 rounded-xl font-bold uppercase tracking-wider" disabled>Current Plan</Button></CardFooter>
+            </Card>
+
+            <Card className="rounded-[2.5rem] border-primary ring-4 ring-primary/10 shadow-2xl flex flex-col overflow-hidden relative scale-105 z-10 bg-primary text-primary-foreground">
+              <div className="absolute top-4 right-4 bg-primary-foreground/20 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest">Most Popular</div>
+              <CardHeader className="p-8 pb-4"><CardTitle className="text-sm font-black uppercase tracking-[0.2em] opacity-80">{proProduct?.name || t("pricing.pro.name")}</CardTitle><div className="mt-4 flex items-baseline gap-1"><span className="text-5xl font-black">{proProduct ? formatPrice(proProduct.price, proProduct.currency) : t("pricing.pro.price")}</span><span className="opacity-80 font-bold">{proProduct?.billing_period === 'every-month' ? '/月' : t("pricing.pro.period")}</span></div></CardHeader>
+              <CardContent className="p-8 pt-4 flex-1 space-y-4">{t("pricing.pro.features", { returnObjects: true }).map((f: string) => <div key={f} className="flex items-start gap-3 text-sm font-medium"><div className="w-5 h-5 rounded-full bg-primary-foreground/20 flex items-center justify-center mt-0.5"><Zap className="w-3 h-3" /></div><span>{f}</span></div>)}</CardContent>
+              <CardFooter className="p-8 pt-0">
+                <Button onClick={() => handlePayment('pro')} disabled={isPaying === 'pro' || !proProduct} className="w-full h-14 rounded-xl font-black uppercase tracking-wider bg-primary-foreground text-primary hover:bg-primary-foreground/90 shadow-xl transition-all">
+                  {isPaying === 'pro' ? <Loader2 className="animate-spin" /> : t("pricing.pro.button")}
+                </Button>
+              </CardFooter>
+            </Card>
+
+            <Card className="rounded-[2.5rem] border-2 shadow-sm flex flex-col overflow-hidden relative group hover:shadow-xl transition-all">
+              <CardHeader className="p-8 pb-4"><CardTitle className="text-sm font-black uppercase tracking-[0.2em] text-muted-foreground">{oneTimeProduct?.name || t("pricing.oneTime.name")}</CardTitle><div className="mt-4 flex items-baseline gap-1"><span className="text-5xl font-black">{oneTimeProduct ? formatPrice(oneTimeProduct.price, oneTimeProduct.currency) : t("pricing.oneTime.price")}</span><span className="text-muted-foreground font-bold">{t("pricing.oneTime.period")}</span></div></CardHeader>
+              <CardContent className="p-8 pt-4 flex-1 space-y-4">{t("pricing.oneTime.features", { returnObjects: true }).map((f: string) => <div key={f} className="flex items-start gap-3 text-sm font-medium"><div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center mt-0.5"><Rocket className="w-3 h-3 text-muted-foreground" /></div><span>{f}</span></div>)}</CardContent>
+              <CardFooter className="p-8 pt-0">
+                <Button onClick={() => handlePayment('oneTime')} disabled={isPaying === 'oneTime' || !oneTimeProduct} variant="outline" className="w-full h-12 rounded-xl font-bold uppercase tracking-wider border-2 border-primary/20 hover:border-primary/50 transition-all">
+                  {isPaying === 'oneTime' ? <Loader2 className="animate-spin" /> : t("pricing.oneTime.button")}
+                </Button>
+              </CardFooter>
+            </Card>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

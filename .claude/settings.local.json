@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:localhost)",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot",
+      "Bash(npx playwright:*)",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__navigate_page",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__new_page",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__list_console_messages",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__click",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__list_pages",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__evaluate_script",
+      "Bash(xargs kill:*)",
+      "Bash(curl -s http://localhost:3000)",
+      "Bash(curl -s -H \"x-api-key: creem_test_1qZbwHngkwBVi2YiPpnSH3\" \"https://test-api.creem.io/v1/products/search\")",
+      "Bash(curl:*)",
+      "Bash(npm list:*)",
+      "Bash(node:*)"
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "nav": {
+    "features": "功能",
+    "pricing": "价格",
+    "faq": "常见问题",
+    "signIn": "登录"
+  },
+  "hero": {
+    "title": "AI 梗图生成器 – 在线制作神器",
+    "subtitle": "瞬间创作爆款梗图 — 由 Gemini 1.5 提供动力"
+  },
+  "steps": {
+    "upload": "上传你的图片",
+    "uploadHint": "点击或拖拽图片到此处上传",
+    "uploadFormats": "支持 PNG, JPG, WEBP (最大 5MB)",
+    "pickStyle": "选择 AI 风格",
+    "generate": "生成梗图",
+    "aiModel": "AI 模型",
+    "showCaptions": "显示文案",
+    "autoText": "自动生成文案文字",
+    "btnGenerate": "立即生成梗图",
+    "btnGenerating": "AI 正在发力..."
+  },
+  "preview": {
+    "title": "实时预览",
+    "hint": "上传图片后查看预览",
+    "save": "保存",
+    "share": "分享"
+  },
+  "auth": {
+    "credits": "积分"
+  },
+  "pricing": {
+    "title": "选择适合您的套餐",
+    "subtitle": "订阅高级套餐，解锁更强大的创作能力",
+    "basic": {
+      "name": "基础版 (Basic)",
+      "price": "¥0",
+      "period": "永久",
+      "features": ["注册即送 5 积分", "每日签到领积分", "积分有效期 30 天", "标准 AI 模型"]
+    },
+    "pro": {
+      "name": "专业版 (Pro)",
+      "price": "$9.9",
+      "period": "每月",
+      "features": ["每月包含 300 积分", "自动续费，省心无忧", "积分有效期 30 天", "优先 AI 处理速度"],
+      "button": "立即订阅"
+    },
+    "oneTime": {
+      "name": "单次购买",
+      "price": "$5.00",
+      "period": "按需购买",
+      "features": ["包含 50 积分", "积分永久有效", "无月费，按需充值", "适合偶尔使用的用户"],
+      "button": "立即购买"
+    }
+  }
+}
