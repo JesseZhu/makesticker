@@ -21,6 +21,7 @@ export async function generateMemeAction(formData: FormData) {
 
     const file = formData.get("image") as File;
     const style = formData.get("style") as string;
+    const stylePrompt = formData.get("prompt") as string || "";
 
     if (!file || !style) {
       return { success: false, error: "Image and style are required." };
@@ -57,32 +58,73 @@ export async function generateMemeAction(formData: FormData) {
       .from('memes')
       .getPublicUrl(fileName);
 
-    // 4. 调用 Gemini 1.5 Flash
+    // 4. 调用 Gemini 2.0 Flash 生成风格化图片
     const arrayBuffer = await file.arrayBuffer();
     const base64 = Buffer.from(arrayBuffer).toString("base64");
-    const model = genAI.getGenerativeModel({ 
-      model: "gemini-1.5-flash",
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.0-flash-preview-05-20",
+    });
+
+    // 构建图片生成提示词
+    const imagePrompt = stylePrompt
+      ? `${stylePrompt} ${style} style`
+      : `Transform this image into ${style} style meme`;
+
+    // 使用 generateImages 生成风格化图片
+    const imageResult = await model.generateImages({
+      prompt: imagePrompt,
+      numberOfImages: 1,
+      imageQuality: "standard",
+    });
+
+    if (!imageResult.generatedImages || imageResult.generatedImages.length === 0) {
+      throw new Error("Failed to generate image");
+    }
+
+    // 获取生成的图片 (base64)
+    const generatedImageBase64 = imageResult.generatedImages[0].image.imageBytes;
+    const generatedImageBuffer = Buffer.from(generatedImageBase64, "base64");
+
+    // 将生成的图片转换为 Blob 并上传
+    const generatedFileName = `${user.id}/${Date.now()}_generated.png`;
+    const { data: generatedUploadData, error: generatedUploadError } = await supabase.storage
+      .from('memes')
+      .upload(generatedFileName, generatedImageBuffer, {
+        contentType: 'image/png',
+        upsert: true
+      });
+
+    if (generatedUploadError) throw generatedUploadError;
+
+    // 获取生成图片的公共 URL
+    const { data: { publicUrl: generatedPublicUrl } } = supabase.storage
+      .from('memes')
+      .getPublicUrl(generatedFileName);
+
+    // 5. 调用 Gemini 生成 caption (文字)
+    const textModel = genAI.getGenerativeModel({
+      model: "gemini-2.0-flash-preview-05-20",
       systemInstruction: "You are a witty meme creator. Generate humorous 'top' and 'bottom' captions for the provided image in JSON format.",
     });
 
-    const prompt = `Analyze this image for a ${style} style meme. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
-    const result = await model.generateContent([
-      { inlineData: { data: base64, mimeType: file.type } },
-      prompt
+    const captionPrompt = `Analyze this ${style} style meme image. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
+    const captionResult = await textModel.generateContent([
+      { inlineData: { data: generatedImageBase64, mimeType: "image/png" } },
+      captionPrompt
     ]);
 
-    const response = await result.response;
-    let text = response.text().replace(/```json/g, "").replace(/```/g, "").trim();
-    const captions = JSON.parse(text);
+    const captionResponse = await captionResult.response;
+    let captionText = captionResponse.text().replace(/```json/g, "").replace(/```/g, "").trim();
+    const captions = JSON.parse(captionText);
 
-    // 5. 保存记录到数据库
+    // 6. 保存记录到数据库
     const { error: dbError } = await supabase.from('memes').insert({
       user_id: user.id,
       original_url: publicUrl,
       style: style,
-      prompt: captions.reasoning,
+      prompt: imagePrompt,
       captions: captions,
-      generated_url: publicUrl, // 目前先用原图展示，风格化由 Nano Banana 处理
+      generated_url: generatedPublicUrl,
     });
 
     if (dbError) throw dbError;
@@ -91,7 +133,7 @@ export async function generateMemeAction(formData: FormData) {
     return {
       success: true,
       captions,
-      imageUrl: publicUrl,
+      imageUrl: generatedPublicUrl,
     };
 
   } catch (error: any) {

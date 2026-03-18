@@ -1,13 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Upload, ImageIcon, Sparkles, Wand2, Download, Share2, LogIn, User, CalendarCheck, Check, Zap, Rocket, Loader2 } from "lucide-react";
+import { Upload, ImageIcon, Sparkles, Wand2, Download, Share2, LogIn, User, CalendarCheck, Check, Zap, Rocket, Loader2, LogOut } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { generateMemeAction } from "./actions/generate-meme";
 import { checkInAction, getCheckInStatus } from "./actions/user-actions";
@@ -19,14 +27,14 @@ import { useI18n } from "@/components/i18n-provider";
 import Link from "next/link";
 
 const STYLES = [
-  { id: "ghibli", name: "Ghibli", image: "/styles/Ghibli.webp" },
-  { id: "pixar", name: "Pixar 3D", image: "/styles/Pixar3D.webp" },
-  { id: "pixel", name: "Pixel Art", image: "/styles/PixelArt.webp" },
-  { id: "clay", name: "Clay", image: "/styles/Clay.webp" },
-  { id: "comic", name: "Retro Comic", image: "/styles/RetroComic.webp" },
-  { id: "watercolor", name: "Soothing Watercolor", image: "/styles/SoothingWatercolor.webp" },
-  { id: "vaporwave", name: "Vaporwave", image: "/styles/VaporwaveMemphisPop.webp" },
-  { id: "cyberpunk", name: "Neon Cyberpunk", image: "/styles/Neon_Cyberpunk.webp" },
+  { id: "ghibli", name: "Ghibli", image: "/styles/Ghibli.webp", prompt: "Transform this image in the style of Studio Ghibli anime, hand-drawn animation aesthetic, soft colors, whimsical atmosphere, fantasy scenery" },
+  { id: "pixar", name: "Pixar 3D", image: "/styles/Pixar3D.webp", prompt: "Transform this image in Pixar 3D animation style, vibrant colors, expressive characters, cinematic lighting, high quality 3D render" },
+  { id: "pixel", name: "Pixel Art", image: "/styles/PixelArt.webp", prompt: "Convert this image to pixel art style, 8-bit retro gaming aesthetic, pixelated details, classic video game look" },
+  { id: "clay", name: "Clay", image: "/styles/Clay.webp", prompt: "Transform this image into clay animation style, stop-motion claymation look, textured surfaces, 3D clay sculpture" },
+  { id: "comic", name: "Retro Comic", image: "/styles/RetroComic.webp", prompt: "Transform this image in retro comic book style, bold ink outlines, halftone dots, vintage Marvel/DC superhero aesthetic" },
+  { id: "watercolor", name: "Soothing Watercolor", image: "/styles/SoothingWatercolor.webp", prompt: "Transform this image in soft watercolor painting style, gentle brush strokes, pastel colors, dreamy peaceful atmosphere" },
+  { id: "vaporwave", name: "Vaporwave", image: "/styles/VaporwaveMemphisPop.webp", prompt: "Transform this image in vaporwave aesthetic, neon pink and cyan colors, retrofuturistic 80s synthwave style, palm trees, grids" },
+  { id: "cyberpunk", name: "Neon Cyberpunk", image: "/styles/Neon_Cyberpunk.webp", prompt: "Transform this image in cyberpunk style, neon lights, futuristic cityscape, high-tech dystopian atmosphere, rain, reflections" },
 ];
 
 export default function HomePage() {
@@ -41,7 +49,7 @@ export default function HomePage() {
   const [captions, setCaptions] = useState({ top: "", bottom: "" });
   const [user, setUser] = useState<any>(null);
   const [credits, setCredits] = useState<number | null>(null);
-  const [hasCheckedIn, setHasCheckedIn] = useState(false);
+  const [hasCheckedIn, setHasCheckedIn] = useState<boolean | null>(null); // null = loading
   const [creemProducts, setCreemProducts] = useState<any[]>([]);
   const supabase = createClient();
 
@@ -67,9 +75,9 @@ export default function HomePage() {
 
   const handlePayment = async (type: 'pro' | 'oneTime') => {
     if (!user) { toast.error(t("nav.signIn")); return; }
-    
+
     setIsPaying(type);
-    
+
     // 匹配逻辑：优先匹配 billing_type，辅助匹配名称
     const product = creemProducts.find(p => {
       if (type === 'pro') {
@@ -83,18 +91,34 @@ export default function HomePage() {
 
     if (!product) {
       const names = creemProducts.map(p => `${p.name} (${p.billing_type})`).join(", ") || "None";
-      toast.error("Product configuration error", { 
-        description: `Could not find a ${type} product. Available: [${names}]` 
+      toast.error("Product configuration error", {
+        description: `Could not find a ${type} product. Available: [${names}]`
       });
       setIsPaying(null);
       return;
     }
 
-    const res = await createCheckoutAction(product.id);
-    if (res.success && res.checkoutUrl) {
-      window.location.href = res.checkoutUrl; // 直接在当前窗口跳转，体验更好
-    } else {
-      toast.error("Payment failed", { description: res.error });
+    // 优先使用 product_url（Express Checkout），否则尝试 API 创建 checkout
+    if (product.product_url) {
+      // 添加用户信息和 referenceId 到 URL
+      const url = new URL(product.product_url);
+      url.searchParams.set('prefilled_email', user.email || '');
+      url.searchParams.set('referenceId', user.id);
+      window.location.href = url.toString();
+      return;
+    }
+
+    // 备用：尝试通过 API 创建 checkout
+    try {
+      const res = await createCheckoutAction(product.id);
+      if (res.success && res.checkoutUrl) {
+        window.location.href = res.checkoutUrl;
+      } else {
+        toast.error("Payment failed", { description: res.error });
+        setIsPaying(null);
+      }
+    } catch (error) {
+      toast.error("Payment error", { description: "Failed to create checkout session" });
       setIsPaying(null);
     }
   };
@@ -106,6 +130,13 @@ export default function HomePage() {
     const formData = new FormData();
     formData.append("image", file);
     formData.append("style", selectedStyle);
+
+    // 获取当前风格的提示词
+    const currentStyle = STYLES.find(s => s.id === selectedStyle);
+    if (currentStyle?.prompt) {
+      formData.append("prompt", currentStyle.prompt);
+    }
+
     const result = await generateMemeAction(formData);
     if (result.success) {
       setCaptions(result.captions);
@@ -144,7 +175,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {user && !hasCheckedIn && (
+            {user && hasCheckedIn === false && (
               <Button variant="outline" size="sm" className="rounded-full gap-2 bg-primary/5 border-primary/20 text-primary font-bold transition-all" onClick={async () => { const r = await checkInAction(); if (r.success) { setHasCheckedIn(true); setCredits(prev => (prev !== null ? prev+1 : prev)); toast.success("+1 Credit!"); } }}>
                 <CalendarCheck className="w-4 h-4" /><span>Check-in</span>
               </Button>
@@ -157,9 +188,36 @@ export default function HomePage() {
                   <Sparkles className="w-3 h-3 text-primary animate-pulse" />
                   <span className="text-xs font-bold text-primary">{credits} {t("auth.credits")}</span>
                 </div>
-                <Link href="/profile">
-                  <div className="bg-muted w-10 h-10 rounded-full flex items-center justify-center hover:ring-2 ring-primary/20 transition-all cursor-pointer font-bold text-primary uppercase text-sm">{user.email?.[0]}</div>
-                </Link>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="bg-muted w-10 h-10 rounded-full flex items-center justify-center hover:ring-2 ring-primary/20 transition-all cursor-pointer font-bold text-primary uppercase text-sm">
+                      {user.email?.[0]}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-64">
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="flex flex-col space-y-1">
+                        <p className="text-sm font-medium leading-none">{user.email?.split('@')[0]}</p>
+                        <p className="text-xs text-muted-foreground">{user.email}</p>
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/profile" className="cursor-pointer flex items-center gap-2">
+                        <User className="w-4 h-4" />
+                        Profile
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive cursor-pointer flex items-center gap-2"
+                      onClick={() => supabase.auth.signOut().then(() => window.location.href = "/")}
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             ) : (
               <Button asChild variant="outline" size="sm" className="gap-2 font-bold rounded-full">

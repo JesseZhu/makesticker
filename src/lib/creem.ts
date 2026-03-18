@@ -6,16 +6,13 @@ if (!apiKey) {
   throw new Error("CREEM_API_KEY is missing!");
 }
 
-const isTest = apiKey.startsWith("creem_test");
-
 // 初始化 Creem SDK
 const creem = new Creem({
   apiKey,
-  // testMode: isTest, // SDK 根据 apiKey 自动判断
 });
 
 export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
-  // 基础 fetch 方法 - 用于产品列表等
+  const isTest = apiKey.startsWith("creem_test");
   const baseUrl = isTest
     ? "https://test-api.creem.io/v1"
     : "https://api.creem.io/v1";
@@ -54,6 +51,7 @@ export async function createCheckout(
 ) {
   // 使用 SDK 创建 checkout
   try {
+    console.log("[Creem] Creating checkout for product:", productId);
     const checkout = await creem.checkouts.create({
       productId,
       successUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/profile?status=success`,
@@ -64,13 +62,15 @@ export async function createCheckout(
       },
       metadata: {
         userId,
+        referenceId: userId,  // Webhook 需要这个字段
         userEmail: email,
       },
     });
 
+    console.log("[Creem] Checkout created:", checkout);
     return checkout;
   } catch (error: any) {
-    console.error("Creem checkout error:", error);
+    console.error("[Creem] Checkout error:", error.message, error.response?.body);
     throw new Error(error.message || "Failed to create checkout");
   }
 }

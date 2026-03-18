@@ -11,6 +11,28 @@ import { getTransactionsAction } from "@/app/actions/user-actions";
 import { toast } from "sonner";
 import Link from "next/link";
 
+// 统一的日期格式化函数，避免 hydration 不匹配
+const formatDate = (dateStr: string | null | undefined) => {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  // 使用固定格式，避免 locale 差异导致 hydration 不匹配
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const formatDateTime = (dateStr: string | null | undefined) => {
+  if (!dateStr) return "";
+  const date = new Date(dateStr);
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const hours = String(date.getUTCHours()).padStart(2, "0");
+  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
+  return `${year}-${month}-${day} ${hours}:${minutes}`;
+};
+
 export default function ProfilePage() {
   const { t } = useI18n();
   const [user, setUser] = useState<any>(null);
@@ -119,7 +141,7 @@ export default function ProfilePage() {
               <p className="text-muted-foreground font-medium">{user?.email}</p>
               <div className="mt-6 flex flex-wrap justify-center md:justify-start gap-3">
                 <div className="flex items-center gap-2 text-xs font-bold bg-muted/50 border px-4 py-2 rounded-2xl">
-                  <Clock className="w-4 h-4 text-primary" /> Joined {new Date(profile?.created_at).toLocaleDateString()}
+                  <Clock className="w-4 h-4 text-primary" /> Joined {formatDate(profile?.created_at)}
                 </div>
                 <div className="flex items-center gap-2 text-xs font-bold bg-primary/5 text-primary border border-primary/10 px-4 py-2 rounded-2xl">
                   <LayoutGrid className="w-4 h-4" /> {memes.length} Generations
@@ -176,7 +198,7 @@ export default function ProfilePage() {
                       <CardContent className="p-4 flex items-center justify-between bg-card/50">
                         <div className="flex flex-col gap-0.5">
                           <span className="text-[10px] font-black text-primary uppercase tracking-tighter">{meme.style}</span>
-                          <span className="text-[9px] font-bold text-muted-foreground opacity-60">{new Date(meme.created_at).toLocaleDateString()}</span>
+                          <span className="text-[9px] font-bold text-muted-foreground opacity-60">{formatDate(meme.created_at)}</span>
                         </div>
                         <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Button size="icon" variant="secondary" className="h-9 w-9 rounded-xl" onClick={() => window.open(meme.generated_url)}><Download className="w-4 h-4" /></Button>
@@ -205,7 +227,7 @@ export default function ProfilePage() {
                         <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">{getTxIcon(tx.status)}</div>
                         <div>
                           <p className="text-xs font-black uppercase tracking-tight">{tx.status.replace('_', ' ')}</p>
-                          <p className="text-[9px] font-bold text-muted-foreground opacity-60">{new Date(tx.created_at).toLocaleString()}</p>
+                          <p className="text-[9px] font-bold text-muted-foreground opacity-60">{formatDateTime(tx.created_at)}</p>
                         </div>
                       </div>
                       <div className={`font-black text-sm ${tx.credit_change > 0 ? 'text-green-500' : 'text-red-500'}`}>
@@ -215,7 +237,7 @@ export default function ProfilePage() {
                     {tx.expires_at && tx.credit_change > 0 && (
                       <div className="mt-2 pt-2 border-t border-dashed flex items-center gap-1.5 text-[9px] font-bold text-amber-600/80 uppercase tracking-tighter">
                         <Timer className="w-3 h-3" />
-                        Expires on {new Date(tx.expires_at).toLocaleDateString()}
+                        Expires on {formatDate(tx.expires_at)}
                       </div>
                     )}
                   </div>

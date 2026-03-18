@@ -17,7 +17,23 @@
       "Bash(curl -s -H \"x-api-key: creem_test_1qZbwHngkwBVi2YiPpnSH3\" \"https://test-api.creem.io/v1/products/search\")",
       "Bash(curl:*)",
       "Bash(npm list:*)",
-      "Bash(node:*)"
+      "Bash(node:*)",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__emulate",
+      "mcp__context7__resolve-library-id",
+      "Bash(brew install:*)",
+      "Bash(npm install:*)",
+      "Bash(supabase --version)",
+      "Bash(ls -la supabase*)",
+      "Bash(supabase projects:*)",
+      "Bash(supabase db:*)",
+      "Bash(supabase migration:*)",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_screenshot",
+      "WebFetch(domain:docs.creem.io)",
+      "Bash(grep -r \"referenceId\\\\|request_id\\\\|requestId\" /Users/Jesse/Documents/makememe-clone/node_modules/@creem_io/nextjs/dist/*.js)"
     ]
-  }
+  },
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": [
+    "supabase"
+  ]
 }

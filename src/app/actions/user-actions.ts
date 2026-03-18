@@ -31,15 +31,17 @@ export async function getCheckInStatus() {
   // 刷新过期积分
   await supabase.rpc('refresh_user_credits', { user_uuid: user.id });
 
-  const today = new Date().toISOString().split('T')[0];
-  const { count } = await supabase
-    .from('transactions')
-    .select('*', { count: 'exact', head: true })
-    .eq('user_id', user.id)
-    .eq('status', 'check_in')
-    .gte('created_at', today);
+  // 使用新的 RPC 函数查询签到状态
+  const { data, error } = await supabase.rpc('get_check_in_status', {
+    user_uuid: user.id
+  });
 
-  return (count || 0) > 0;
+  if (error || !data) {
+    console.error("Get check-in status error:", error);
+    return false;
+  }
+
+  return data.has_checked_in === true;
 }
 
 export async function getTransactionsAction(page: number = 0, pageSize: number = 10) {
