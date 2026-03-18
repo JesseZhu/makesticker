@@ -150,37 +150,37 @@ export default function ProfilePage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 py-12 space-y-16">
+      <main className="max-w-7xl mx-auto px-4 py-8 md:py-12 space-y-12 md:space-y-16">
         {/* Profile Card */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 bg-card p-8 rounded-[2rem] border shadow-sm flex flex-col md:flex-row items-center gap-8 relative overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
+          <div className="lg:col-span-2 bg-card p-6 md:p-8 rounded-[2rem] border shadow-sm flex flex-col sm:flex-row items-center gap-6 md:gap-8 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -mr-16 -mt-16 blur-3xl" />
-            <div className="w-28 h-24 rounded-3xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-primary-foreground text-4xl font-black shadow-2xl rotate-3">
+            <div className="w-20 h-16 sm:w-28 sm:h-24 rounded-2xl sm:rounded-3xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center text-primary-foreground text-3xl sm:text-4xl font-black shadow-2xl rotate-3 shrink-0">
               {user?.email?.[0].toUpperCase()}
             </div>
-            <div className="text-center md:text-left flex-1 z-10">
-              <div className="flex flex-col md:flex-row items-center gap-3 mb-1">
-                <h1 className="text-3xl font-black tracking-tight">{user?.email?.split('@')[0]}</h1>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest ${profile?.plan === 'pro' ? 'bg-primary text-primary-foreground shadow-lg' : 'bg-muted text-muted-foreground'}`}>
+            <div className="text-center sm:text-left flex-1 z-10 min-w-0">
+              <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 mb-1">
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight truncate max-w-[200px] sm:max-w-none">{user?.email?.split('@')[0]}</h1>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest shrink-0 ${profile?.plan === 'pro' ? 'bg-primary text-primary-foreground shadow-lg' : 'bg-muted text-muted-foreground'}`}>
                   {profile?.plan || 'Basic'}
                 </span>
               </div>
-              <p className="text-muted-foreground font-medium">{user?.email}</p>
-              <div className="mt-6 flex flex-wrap justify-center md:justify-start gap-3">
+              <p className="text-muted-foreground font-medium text-sm break-all">{user?.email}</p>
+              <div className="mt-4 sm:mt-6 flex flex-wrap justify-center sm:justify-start gap-3">
                 <div className="flex items-center gap-2 text-xs font-bold bg-muted/50 border px-4 py-2 rounded-2xl">
-                  <Clock className="w-4 h-4 text-primary" /> Joined {formatDate(profile?.created_at)}
+                  <Clock className="w-4 h-4 text-primary shrink-0" /> Joined {formatDate(profile?.created_at)}
                 </div>
                 <div className="flex items-center gap-2 text-xs font-bold bg-primary/5 text-primary border border-primary/10 px-4 py-2 rounded-2xl">
-                  <LayoutGrid className="w-4 h-4" /> {memes.length} Generations
+                  <LayoutGrid className="w-4 h-4 shrink-0" /> {memes.length} Generations
                 </div>
               </div>
             </div>
-            <Button variant="ghost" className="rounded-2xl font-bold text-muted-foreground hover:text-destructive hover:bg-destructive/5" onClick={() => supabase.auth.signOut().then(() => window.location.href = "/")}>
+            <Button variant="ghost" className="rounded-2xl font-bold text-muted-foreground hover:text-destructive hover:bg-destructive/5 shrink-0" onClick={() => supabase.auth.signOut().then(() => window.location.href = "/")}>
               Sign Out
             </Button>
           </div>
 
-          <div className="bg-card border rounded-[2rem] p-8 shadow-sm flex flex-col justify-between">
+          <div className="bg-card border rounded-[2rem] p-6 md:p-8 shadow-sm flex flex-col justify-between">
             <div className="flex items-center justify-between mb-4">
               <ReceiptText className="w-8 h-8 text-primary/40" />
               <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Quick Audit</span>
@@ -193,15 +193,15 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 md:gap-12">
           {/* Main Content */}
-          <div className="xl:col-span-8 space-y-8">
+          <div className="lg:col-span-7 xl:col-span-8 space-y-8">
             <h2 className="text-2xl font-black tracking-tight flex items-center gap-3">
               <LayoutGrid className="w-7 h-7 text-primary" />
               My Creations
             </h2>
             {memes.length === 0 ? (
-              <Card className="border-dashed border-2 rounded-[2rem] py-32 text-center bg-transparent">
+              <Card className="border-dashed border-2 rounded-[2rem] py-20 md:py-32 text-center bg-transparent">
                 <CardContent className="space-y-6">
                   <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto"><ImageIcon className="w-10 h-10 text-muted-foreground/30" /></div>
                   <p className="text-xl font-bold">No memes yet</p>
@@ -240,7 +240,7 @@ export default function ProfilePage() {
           </div>
 
           {/* Activity Sidebar */}
-          <div className="xl:col-span-4 space-y-8">
+          <div className="lg:col-span-5 xl:col-span-4 space-y-8">
             <h2 className="text-2xl font-black tracking-tight flex items-center gap-3 text-muted-foreground/80">
               <ReceiptText className="w-7 h-7 text-primary/60" />
               Activity
