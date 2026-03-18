@@ -41,6 +41,7 @@ export async function generateMemeAction(formData: FormData) {
     await supabase.from('transactions').insert({
       user_id: user.id,
       credit_change: -1,
+      remaining: 0,
       status: 'generation'
     });
 
