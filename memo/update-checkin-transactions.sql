@@ -5,9 +5,9 @@ BEGIN
   INSERT INTO public.profiles (id, email, credits)
   VALUES (new.id, new.email, 5);
   
-  -- 记录初始赠送
-  INSERT INTO public.transactions (user_id, credit_change, status)
-  VALUES (new.id, 5, 'signup_bonus');
+  -- 记录初始赠送（30天有效期）
+  INSERT INTO public.transactions (user_id, credit_change, status, expires_at)
+  VALUES (new.id, 5, 'signup_bonus', now() + interval '30 days');
   
   RETURN NEW;
 END;
@@ -35,10 +35,10 @@ BEGIN
   SET credits = credits + 1
   WHERE id = user_uuid;
 
-  -- 记录签到流水
-  INSERT INTO public.transactions (user_id, credit_change, status)
-  VALUES (user_uuid, 1, 'check_in');
+  -- 记录签到流水（30天有效期）
+  INSERT INTO public.transactions (user_id, credit_change, status, expires_at)
+  VALUES (user_uuid, 1, 'check_in', now() + interval '30 days');
 
   RETURN 1;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;

@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useI18n } from "@/components/i18n-provider";
 import { createClient } from "@/lib/supabase";
 import { getTransactionsAction } from "@/app/actions/user-actions";
+import { verifyAndGrantCredits } from "@/app/actions/compensation-actions";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -15,22 +16,31 @@ import Link from "next/link";
 const formatDate = (dateStr: string | null | undefined) => {
   if (!dateStr) return "";
   const date = new Date(dateStr);
-  // 使用固定格式，避免 locale 差异导致 hydration 不匹配
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
   const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
 
-const formatDateTime = (dateStr: string | null | undefined) => {
+const formatExpiresIn = (dateStr: string | null | undefined) => {
   if (!dateStr) return "";
-  const date = new Date(dateStr);
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const hours = String(date.getUTCHours()).padStart(2, "0");
-  const minutes = String(date.getUTCMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day} ${hours}:${minutes}`;
+  const diff = new Date(dateStr).getTime() - Date.now();
+  if (diff <= 0) return "Expired";
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  return days === 1 ? `Expires in 1 day` : `Expires in ${days} days`;
+};
+
+const formatRelativeTime = (dateStr: string | null | undefined) => {
+  if (!dateStr) return "";
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return seconds === 1 ? `1 second ago` : `${seconds} seconds ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return minutes === 1 ? `1 minute ago` : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? `about 1 hour ago` : `about ${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? `1 day ago` : `${days} days ago`;
 };
 
 export default function ProfilePage() {
@@ -53,6 +63,23 @@ export default function ProfilePage() {
         return;
       }
       setUser(user);
+
+      // Check URL for payment return (user returned from Creem)
+      const urlParams = new URLSearchParams(window.location.search);
+      const paymentStatus = urlParams.get("status");
+      if (paymentStatus === "success") {
+        // Clean URL immediately
+        window.history.replaceState({}, "", "/profile");
+        // Attempt compensation check if checkout_id is available
+        const checkoutId = urlParams.get("checkout_id");
+        if (checkoutId && user.id) {
+          verifyAndGrantCredits(checkoutId, user.id, 50).then(async (result) => {
+            if (result?.success && !result.alreadyProcessed) {
+              toast.success(`+${result.credits} credits added!`);
+            }
+          }).catch(() => {});
+        }
+      }
 
       // Profile, Memes & Transactions
       const [{ data: pData }, { data: mData }, initialTx] = await Promise.all([
@@ -226,20 +253,19 @@ export default function ProfilePage() {
                       <div className="flex items-center gap-4">
                         <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">{getTxIcon(tx.status)}</div>
                         <div>
-                          <p className="text-xs font-black uppercase tracking-tight">{tx.status.replace('_', ' ')}</p>
-                          <p className="text-[9px] font-bold text-muted-foreground opacity-60">{formatDateTime(tx.created_at)}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-black uppercase tracking-tight">{tx.status.replace('_', ' ')}</p>
+                            {tx.expires_at && tx.credit_change > 0 && (
+                              <span className="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-md text-[9px] font-black">{formatExpiresIn(tx.expires_at)}</span>
+                            )}
+                          </div>
+                          <p className="text-[9px] font-bold text-muted-foreground opacity-60">{formatRelativeTime(tx.created_at)}</p>
                         </div>
                       </div>
                       <div className={`font-black text-sm ${tx.credit_change > 0 ? 'text-green-500' : 'text-red-500'}`}>
                         {tx.credit_change > 0 ? '+' : ''}{tx.credit_change}
                       </div>
                     </div>
-                    {tx.expires_at && tx.credit_change > 0 && (
-                      <div className="mt-2 pt-2 border-t border-dashed flex items-center gap-1.5 text-[9px] font-bold text-amber-600/80 uppercase tracking-tighter">
-                        <Timer className="w-3 h-3" />
-                        Expires on {formatDate(tx.expires_at)}
-                      </div>
-                    )}
                   </div>
                 </motion.div>
               ))}

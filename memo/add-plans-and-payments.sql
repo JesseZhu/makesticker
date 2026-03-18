@@ -21,10 +21,10 @@ BEGIN
     VALUES (user_uuid, amount_credits, 'subscription', now() + interval '1 month');
     
   ELSIF item_type = 'one_time' THEN
-    UPDATE public.profiles 
+    UPDATE public.profiles
     SET credits = credits + amount_credits
     WHERE id = user_uuid;
-    
+
     -- 永久有效积分
     INSERT INTO public.transactions (user_id, credit_change, status)
     VALUES (user_uuid, amount_credits, 'top_up');
