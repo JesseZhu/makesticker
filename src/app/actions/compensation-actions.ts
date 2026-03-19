@@ -6,7 +6,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
  * 补偿机制：检查支付状态并发放权益
  * 当用户从 Creem 返回但 webhook 未成功时调用
  *
- * @param checkoutId - Creem checkout ID
+ * @param checkoutId - Creem checkout ID / creem_event_id
  * @param userId - 用户 ID
  * @param credits - 应发放的积分
  */
@@ -17,11 +17,11 @@ export async function verifyAndGrantCredits(
 ) {
   const supabase = createAdminClient();
 
-  // 1. 检查是否已处理过（通过 checkout_id 或 webhook event_id）
+  // 1. 检查是否已处理过
   const { data: existingEvent } = await supabase
-    .from('webhook_events')
+    .from('creem_webhook_events')
     .select('id')
-    .eq('checkout_id', checkoutId)
+    .eq('creem_event_id', checkoutId)
     .single();
 
   if (existingEvent) {
@@ -30,11 +30,11 @@ export async function verifyAndGrantCredits(
   }
 
   // 2. 记录事件
-  const { error: insertError } = await supabase.from('webhook_events').insert({
-    event_id: checkoutId,
+  const { error: insertError } = await supabase.from('creem_webhook_events').insert({
+    creem_event_id: checkoutId,
     event_type: 'compensation',
-    user_id: userId,
-    checkout_id: checkoutId,
+    payload: { checkoutId, userId, credits },
+    processed: false,
   });
 
   if (insertError) {
@@ -53,6 +53,12 @@ export async function verifyAndGrantCredits(
     return { success: false, error: rpcError.message };
   }
 
+  // 4. 标记已处理
+  await supabase
+    .from('creem_webhook_events')
+    .update({ processed: true, processed_at: new Date().toISOString() })
+    .eq('creem_event_id', checkoutId);
+
   console.log("[Compensation] Successfully granted", credits, "credits to", userId);
   return { success: true, alreadyProcessed: false, credits };
 }
@@ -64,7 +70,6 @@ export async function verifyAndGrantCredits(
 export async function checkAndFixCredits(userId: string) {
   const supabase = createAdminClient();
 
-  // 获取用户当前积分和交易记录
   const { data: profile } = await supabase
     .from('profiles')
     .select('credits, email')
@@ -80,16 +85,13 @@ export async function checkAndFixCredits(userId: string) {
     return { success: false, error: 'User not found' };
   }
 
-  // 计算理论积分（初始5 + 所有变动）
   const initialCredits = 5;
   const totalChange = transactions.reduce((sum, tx) => sum + tx.credit_change, 0);
   const expectedCredits = initialCredits + totalChange;
-
   const actualCredits = profile.credits;
   const diff = expectedCredits - actualCredits;
 
   if (diff !== 0) {
-    // 修复积分差异
     await supabase.rpc('refresh_user_credits', { user_uuid: userId });
     console.log(`[CreditFix] Fixed ${diff} credits for user ${userId}`);
     return { success: true, fixed: true, diff };

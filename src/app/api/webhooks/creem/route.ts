@@ -1,5 +1,8 @@
 import { Webhook } from "@creem_io/nextjs";
 import { createAdminClient } from "@/utils/supabase/admin";
+import {
+  getEntitlementByProductId,
+} from "@/config/creem-entitlements";
 
 /**
  * Creem Webhook 处理器
@@ -8,83 +11,31 @@ import { createAdminClient } from "@/utils/supabase/admin";
 export const POST = Webhook({
   webhookSecret: process.env.CREEM_WEBHOOK_SECRET!,
 
-  // 💡 钩子 1：用户完成支付，应当授予权限（适用于一次性购买或订阅开始）
-  onGrantAccess: async ({ customer, metadata, referenceId, webhookId }) => {
-    console.log("[Creem Webhook] onGrantAccess - webhookId:", webhookId);
-    const supabase = createAdminClient();
-
-    // 1. 幂等性检查
-    const { data: existingEvent } = await supabase
-      .from("webhook_events")
-      .select("id")
-      .eq("event_id", webhookId)
-      .single();
-
-    if (existingEvent) {
-      console.log(
-        "[Creem Webhook] Event already processed, skipping:",
-        webhookId,
-      );
-      return;
-    }
-
-    // 2. 确定 userId
-    let userId: string | null = null;
-    if (referenceId) userId = referenceId;
-    if (!userId && metadata)
-      userId =
-        (metadata as any)?.userId || (metadata as any)?.referenceId || null;
-    if (!userId && customer?.email) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", customer.email)
-        .single();
-      if (profile) userId = profile.id;
-    }
-
-    if (!userId) {
-      console.error("[Creem Webhook] Could not determine userId");
-      return;
-    }
-
-    // 3. 处理支付
-    const { error } = await supabase.rpc("process_payment", {
-      user_uuid: userId,
-      item_type: "one_time",
-      amount_credits: 50,
-    });
-
-    if (error) {
-      console.error("[Creem Webhook] DB Error:", error);
-      return; // 不记录事件，允许补偿机制处理
-    }
-
-    // 4. 记录事件（仅在成功时）
-    await supabase.from("webhook_events").insert({
-      event_id: webhookId,
-      event_type: "grant_access",
-      checkout_id: referenceId,
-      user_id: userId,
-    });
-    console.log("[Creem Webhook] Successfully granted credits to", userId);
-  },
-
-  // checkout 完成（一次性支付）（可选）：纯粹的结账完成事件
-  onCheckoutCompleted: async ({
+  // 订阅类事件（subscription.active / trialing / paid）
+  onGrantAccess: async ({
     customer,
     metadata,
-    referenceId,
     webhookId,
+    reason,
+    eventType,
+    ...rest
   }) => {
-    console.log("[Creem Webhook] onCheckoutCompleted - webhookId:", webhookId);
+    console.log("[Creem Webhook] onGrantAccess received:", {
+      customer,
+      metadata,
+      webhookId,
+      reason,
+      eventType,
+      ...rest,
+    });
+
     const supabase = createAdminClient();
 
     // 1. 幂等性检查
     const { data: existingEvent } = await supabase
-      .from("webhook_events")
+      .from("creem_webhook_events")
       .select("id")
-      .eq("event_id", webhookId)
+      .eq("creem_event_id", webhookId)
       .single();
 
     if (existingEvent) {
@@ -95,12 +46,20 @@ export const POST = Webhook({
       return;
     }
 
-    // 2. 确定 userId
+    // 2. 记录原始 payload
+    await supabase.from("creem_webhook_events").insert({
+      creem_event_id: webhookId,
+      event_type: eventType || reason || "grant_access",
+      payload: { customer, metadata, webhookId, reason, ...rest },
+      processed: false,
+    });
+
+    // 3. 确定 userId
     let userId: string | null =
-      referenceId ||
       (metadata as any)?.userId ||
       (metadata as any)?.referenceId ||
       null;
+
     if (!userId && customer?.email) {
       const { data: profile } = await supabase
         .from("profiles")
@@ -111,106 +70,177 @@ export const POST = Webhook({
     }
 
     if (!userId) {
-      console.error("[Creem Webhook] Could not determine userId");
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: "Could not determine userId" })
+        .eq("creem_event_id", webhookId);
       return;
     }
 
-    // 3. 处理支付
-    const { error } = await supabase.rpc("process_payment", {
-      user_uuid: userId,
-      item_type: "one_time",
-      amount_credits: 50,
-    });
+    // 4. 从配置中查找权益
+    const productId = (rest as any)?.productId;
+    const entitlement = productId
+      ? getEntitlementByProductId(productId)
+      : undefined;
 
-    if (error) {
-      console.error("[Creem Webhook] DB Error:", error);
-      return; // 不记录事件，允许补偿机制处理
-    }
-
-    // 4. 记录事件（仅在成功时）
-    await supabase.from("webhook_events").insert({
-      event_id: webhookId,
-      event_type: "checkout_completed",
-      checkout_id: referenceId,
-      user_id: userId,
-    });
-    console.log("[Creem Webhook] Successfully granted credits to", userId);
-  },
-
-  // 订阅激活
-  onSubscriptionActive: async ({
-    customer,
-    metadata,
-    referenceId,
-    webhookId,
-  }) => {
-    console.log("[Creem Webhook] onSubscriptionActive - webhookId:", webhookId);
-    const supabase = createAdminClient();
-
-    // 1. 幂等性检查
-    const { data: existingEvent } = await supabase
-      .from("webhook_events")
-      .select("id")
-      .eq("event_id", webhookId)
-      .single();
-
-    if (existingEvent) {
-      console.log(
-        "[Creem Webhook] Event already processed, skipping:",
-        webhookId,
+    if (!entitlement) {
+      console.error(
+        "[Creem Webhook] No entitlement config found for product:",
+        productId,
       );
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: `No entitlement for product: ${productId}` })
+        .eq("creem_event_id", webhookId);
       return;
     }
 
-    // 2. 确定 userId
-    let userId: string | null =
-      referenceId ||
-      (metadata as any)?.userId ||
-      (metadata as any)?.referenceId ||
-      null;
-    if (!userId && customer?.email) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("email", customer.email)
-        .single();
-      if (profile) userId = profile.id;
-    }
-
-    if (!userId) {
-      console.error("[Creem Webhook] Could not determine userId");
-      return;
-    }
-
-    // 3. 处理支付
+    // 5. 处理支付
     const { error } = await supabase.rpc("process_payment", {
       user_uuid: userId,
       item_type: "pro",
-      amount_credits: 300,
+      amount_credits: entitlement.credits,
+      expires_in_days: entitlement.expiresInDays,
     });
 
     if (error) {
       console.error("[Creem Webhook] DB Error:", error);
-      return; // 不记录事件，允许补偿机制处理
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: error.message })
+        .eq("creem_event_id", webhookId);
+      return;
     }
 
-    // 4. 记录事件（仅在成功时）
-    await supabase.from("webhook_events").insert({
-      event_id: webhookId,
-      event_type: "subscription_active",
-      checkout_id: referenceId,
-      user_id: userId,
-    });
-    console.log("[Creem Webhook] Successfully granted Pro credits to", userId);
+    // 6. 标记已处理
+    await supabase
+      .from("creem_webhook_events")
+      .update({ processed: true, processed_at: new Date().toISOString() })
+      .eq("creem_event_id", webhookId);
+
+    console.log(
+      `[Creem Webhook] Successfully granted ${entitlement.credits} credits (${entitlement.entitlementKey}) to`,
+      userId,
+    );
   },
 
-  // 💡 钩子 2：用户权限被收回（适用于订阅取消、退款、支付失败等）
+  // 一次性购买完成
+  onCheckoutCompleted: async ({
+    webhookId,
+    eventType,
+    customer,
+    product,
+    ...rest
+  }) => {
+    console.log("[Creem Webhook] onCheckoutCompleted received:", {
+      customer,
+      product,
+      webhookId,
+      eventType,
+      ...rest,
+    });
+
+    const supabase = createAdminClient();
+
+    // 1. 幂等性检查
+    const { data: existingEvent } = await supabase
+      .from("creem_webhook_events")
+      .select("id")
+      .eq("creem_event_id", webhookId)
+      .single();
+
+    if (existingEvent) {
+      console.log(
+        "[Creem Webhook] Event already processed, skipping:",
+        webhookId,
+      );
+      return;
+    }
+
+    // 2. 记录原始 payload
+    await supabase.from("creem_webhook_events").insert({
+      creem_event_id: webhookId,
+      event_type: eventType || "checkout.completed",
+      payload: { customer, product, webhookId, ...rest },
+      processed: false,
+    });
+
+    // 3. 确定 userId
+    let userId: string | null =
+      (product?.metadata as any)?.userId ||
+      (product?.metadata as any)?.referenceId ||
+      (rest as any)?.metadata?.userId ||
+      (rest as any)?.metadata?.referenceId ||
+      null;
+
+    if (!userId && customer?.email) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("email", customer.email)
+        .single();
+      if (profile) userId = profile.id;
+    }
+
+    if (!userId) {
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: "Could not determine userId" })
+        .eq("creem_event_id", webhookId);
+      return;
+    }
+
+    // 4. 从配置中查找权益
+    const productId = product?.id;
+    const entitlement = productId
+      ? getEntitlementByProductId(productId)
+      : undefined;
+
+    if (!entitlement) {
+      console.error(
+        "[Creem Webhook] No entitlement config found for product:",
+        productId,
+      );
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: `No entitlement for product: ${productId}` })
+        .eq("creem_event_id", webhookId);
+      return;
+    }
+
+    // 5. 处理支付
+    const { error } = await supabase.rpc("process_payment", {
+      user_uuid: userId,
+      item_type: "one_time",
+      amount_credits: entitlement.credits,
+      expires_in_days: entitlement.expiresInDays,
+    });
+
+    if (error) {
+      console.error("[Creem Webhook] DB Error:", error);
+      await supabase
+        .from("creem_webhook_events")
+        .update({ error: error.message })
+        .eq("creem_event_id", webhookId);
+      return;
+    }
+
+    // 6. 标记已处理
+    await supabase
+      .from("creem_webhook_events")
+      .update({ processed: true, processed_at: new Date().toISOString() })
+      .eq("creem_event_id", webhookId);
+
+    console.log(
+      `[Creem Webhook] Successfully granted ${entitlement.credits} credits (${entitlement.entitlementKey}) to`,
+      userId,
+    );
+  },
+
+  // 订阅取消/退款
   onRevokeAccess: async ({ customer, referenceId }) => {
     console.log(
       `[Creem Webhook] Access revoked for ${referenceId || customer?.email}`,
     );
-
-    // TODO: 在这里执行你的数据库降级操作
-    // db.users.update({ where: { id: userId }, data: { plan: 'FREE' } })
   },
 });

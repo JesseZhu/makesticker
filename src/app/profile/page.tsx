@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Sparkles, ImageIcon, Download, Trash2, Calendar, LayoutGrid, Clock, ReceiptText, ArrowUpRight, Plus, Timer } from "lucide-react";
+import { Sparkles, ImageIcon, Download, Trash2, Calendar, LayoutGrid, Clock, ReceiptText, ArrowUpRight, Plus, Timer, Loader2, Zap } from "lucide-react";
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -9,8 +9,10 @@ import { useI18n } from "@/components/i18n-provider";
 import { createClient } from "@/lib/supabase";
 import { getTransactionsAction } from "@/app/actions/user-actions";
 import { verifyAndGrantCredits } from "@/app/actions/compensation-actions";
+import { getCreemProductsAction } from "@/app/actions/creem-actions";
 import { toast } from "sonner";
 import Link from "next/link";
+import { CreemCheckout } from "@creem_io/nextjs";
 
 // 统一的日期格式化函数，避免 hydration 不匹配
 const formatDate = (dateStr: string | null | undefined) => {
@@ -53,6 +55,8 @@ export default function ProfilePage() {
   const [hasMoreTx, setHasMoreTx] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [creemProducts, setCreemProducts] = useState<any[]>([]);
+  const [isPaying, setIsPaying] = useState<string | null>(null);
   const supabase = createClient();
 
   useEffect(() => {
@@ -81,12 +85,17 @@ export default function ProfilePage() {
         }
       }
 
-      // Profile, Memes & Transactions
-      const [{ data: pData }, { data: mData }, initialTx] = await Promise.all([
+      // Profile, Memes, Transactions & Products
+      const [{ data: pData }, { data: mData }, initialTx, productsRes] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', user.id).single(),
         supabase.from('memes').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
-        getTransactionsAction(0, 10)
+        getTransactionsAction(0, 10),
+        getCreemProductsAction()
       ]);
+
+      if (productsRes.success) {
+        setCreemProducts(productsRes.products);
+      }
 
       setProfile(pData);
       setMemes(mData || []);
@@ -144,7 +153,8 @@ export default function ProfilePage() {
           <div className="flex items-center gap-4">
             <div className="bg-primary/10 px-4 py-1.5 rounded-full border border-primary/20 flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span className="text-sm font-black text-primary">{profile?.credits} {t("auth.credits")}</span>
+              <span className="text-xs font-black text-yellow-500">{(profile?.plan || "basic").charAt(0).toUpperCase() + (profile?.plan || "basic").slice(1)}</span>
+              <span className="text-xs font-black text-yellow-500">{profile?.credits}</span>
             </div>
           </div>
         </div>
@@ -161,8 +171,8 @@ export default function ProfilePage() {
             <div className="text-center sm:text-left flex-1 z-10 min-w-0">
               <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 mb-1">
                 <h1 className="text-2xl sm:text-3xl font-black tracking-tight truncate max-w-[200px] sm:max-w-none">{user?.email?.split('@')[0]}</h1>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest shrink-0 ${profile?.plan === 'pro' ? 'bg-primary text-primary-foreground shadow-lg' : 'bg-muted text-muted-foreground'}`}>
-                  {profile?.plan || 'Basic'}
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-widest shrink-0 ${profile?.plan === 'pro' ? 'bg-primary text-primary-foreground shadow-lg' : 'bg-muted text-muted-foreground'}`}>
+                  {(profile?.plan || 'basic').charAt(0).toUpperCase() + (profile?.plan || 'basic').slice(1)}
                 </span>
               </div>
               <p className="text-muted-foreground font-medium text-sm break-all">{user?.email}</p>
@@ -180,16 +190,76 @@ export default function ProfilePage() {
             </Button>
           </div>
 
-          <div className="bg-card border rounded-[2rem] p-6 md:p-8 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-4">
-              <ReceiptText className="w-8 h-8 text-primary/40" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Quick Audit</span>
+          <div className="bg-card border rounded-[2rem] p-6 md:p-8 shadow-sm flex flex-col justify-between relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-40 h-40 bg-primary/5 rounded-full -mr-20 -mt-20 blur-3xl" />
+            <div className="flex items-center justify-between mb-4 z-10">
+              <Zap className="w-8 h-8 text-yellow-500" />
+              <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Plan</span>
             </div>
-            <div>
-              <p className="text-4xl font-black tracking-tighter">{profile?.credits}</p>
-              <p className="text-sm font-bold text-muted-foreground uppercase">{t("auth.credits")} Available</p>
+            <div className="z-10">
+              <div className="flex items-baseline gap-3">
+                <p className="text-5xl font-black tracking-tighter text-yellow-500">
+                  {(profile?.plan || 'basic').charAt(0).toUpperCase() + (profile?.plan || 'basic').slice(1)}
+                </p>
+                {profile?.plan !== 'pro' && (
+                  <span className="text-xs font-bold text-muted-foreground bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">Free</span>
+                )}
+              </div>
+              {profile?.plan === 'pro' ? (
+                <p className="text-sm font-bold text-muted-foreground mt-1">
+                  Pro Member
+                </p>
+              ) : (
+                <p className="text-sm font-bold text-muted-foreground mt-1">
+                  Unlock all styles & unlimited generations
+                </p>
+              )}
             </div>
-            <Button className="w-full mt-6 rounded-2xl font-black uppercase tracking-wider h-12 shadow-xl shadow-primary/10">Top Up</Button>
+            {profile?.plan !== 'pro' ? (
+              creemProducts.length > 0 ? (
+                <div className="mt-6 z-10">
+                  {(() => {
+                    const proProduct = creemProducts.find(p => p.billingType === 'subscription' || p.name?.toLowerCase().includes('pro'));
+                    if (!proProduct) return null;
+                    return (
+                      <CreemCheckout
+                        productId={proProduct.id}
+                        referenceId={user?.id}
+                        customer={{ email: user?.email || "" }}
+                        metadata={{ userId: user?.id, userEmail: user?.email || "" }}
+                        checkoutPath="/api/checkout"
+                      >
+                        <Button
+                          disabled={isPaying === 'pro'}
+                          className="w-full h-12 rounded-2xl font-black uppercase tracking-wider bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-400 text-black hover:from-yellow-300 hover:via-amber-300 hover:to-orange-300 shadow-2xl shadow-amber-500/30 transition-all"
+                        >
+                          {isPaying === 'pro' ? (
+                            <Loader2 className="w-5 h-5 animate-spin" />
+                          ) : (
+                            <Zap className="w-4 h-4 mr-2" />
+                          )}
+                          {isPaying === 'pro' ? 'Processing...' : 'Upgrade to Pro'}
+                        </Button>
+                      </CreemCheckout>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <Button
+                  disabled
+                  className="w-full mt-6 h-12 rounded-2xl font-black uppercase tracking-wider bg-gradient-to-r from-yellow-400 via-amber-400 to-orange-400 text-black opacity-50 cursor-not-allowed"
+                >
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Loading...
+                </Button>
+              )
+            ) : (
+              <div className="mt-6 bg-gradient-to-r from-yellow-400/10 to-orange-400/10 border border-yellow-400/20 rounded-2xl p-4 text-center z-10">
+                <p className="text-xs font-bold text-yellow-600">
+                  Pro subscription active
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

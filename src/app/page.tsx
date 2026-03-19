@@ -125,6 +125,7 @@ export default function HomePage() {
   const [captions, setCaptions] = useState({ top: "", bottom: "" });
   const [user, setUser] = useState<any>(null);
   const [credits, setCredits] = useState<number | null>(null);
+  const [plan, setPlan] = useState<string>("Basic");
   const [hasCheckedIn, setHasCheckedIn] = useState<boolean | null>(null); // null = loading
   const [creemProducts, setCreemProducts] = useState<any[]>([]);
   const supabase = createClient();
@@ -138,10 +139,11 @@ export default function HomePage() {
       if (user) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("credits")
+          .select("credits, plan")
           .eq("id", user.id)
           .single();
         setCredits(profile?.credits || 0);
+        setPlan((profile?.plan || "basic").charAt(0).toUpperCase() + (profile?.plan || "basic").slice(1));
         const status = await getCheckInStatus();
         setHasCheckedIn(status);
       }
@@ -306,9 +308,8 @@ export default function HomePage() {
               <div className="flex items-center gap-3">
                 <div className="bg-primary/10 px-3 py-1 rounded-full border border-primary/20 flex items-center gap-2">
                   <Sparkles className="w-3 h-3 text-primary animate-pulse" />
-                  <span className="text-xs font-bold text-primary">
-                    {credits} {t("auth.credits")}
-                  </span>
+                  <span className="text-xs font-black text-yellow-500">{plan}</span>
+                  <span className="text-xs font-black text-yellow-500">{credits}</span>
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
