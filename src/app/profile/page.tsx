@@ -22,7 +22,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useI18n } from "@/components/i18n-provider";
 import { createClient } from "@/lib/supabase";
 import { getTransactionsAction } from "@/app/actions/user-actions";
-import { verifyAndGrantCredits } from "@/app/actions/compensation-actions";
 import { getCreemProductsAction } from "@/app/actions/creem-actions";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -86,25 +85,6 @@ export default function ProfilePage() {
         return;
       }
       setUser(user);
-
-      // Check URL for payment return (user returned from Creem)
-      const urlParams = new URLSearchParams(window.location.search);
-      const paymentStatus = urlParams.get("status");
-      if (paymentStatus === "success") {
-        // Clean URL immediately
-        window.history.replaceState({}, "", "/profile");
-        // Attempt compensation check if checkout_id is available
-        const checkoutId = urlParams.get("checkout_id");
-        if (checkoutId && user.id) {
-          verifyAndGrantCredits(checkoutId, user.id, 50)
-            .then(async (result) => {
-              if (result?.success && !result.alreadyProcessed) {
-                toast.success(`+${result.credits} credits added!`);
-              }
-            })
-            .catch(() => {});
-        }
-      }
 
       // Profile, Memes, Transactions & Products
       const [{ data: mData }, initialTx, productsRes] =
