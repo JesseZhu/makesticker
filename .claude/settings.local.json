@@ -29,7 +29,9 @@
       "Bash(supabase migration:*)",
       "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_screenshot",
       "WebFetch(domain:docs.creem.io)",
-      "Bash(grep -r \"referenceId\\\\|request_id\\\\|requestId\" /Users/Jesse/Documents/makememe-clone/node_modules/@creem_io/nextjs/dist/*.js)"
+      "Bash(grep -r \"referenceId\\\\|request_id\\\\|requestId\" /Users/Jesse/Documents/makememe-clone/node_modules/@creem_io/nextjs/dist/*.js)",
+      "Bash(ls /Users/Jesse/Documents/makememe-clone/*.toml /Users/Jesse/Documents/makememe-clone/supabase*)",
+      "Bash(npx supabase:*)"
     ]
   },
   "enableAllProjectMcpServers": true,

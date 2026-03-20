@@ -52,6 +52,7 @@ export const POST = Webhook({
       event_type: eventType || reason || "grant_access",
       payload: { customer, metadata, webhookId, reason, ...rest },
       processed: false,
+      webhook_created_at: new Date(rest.webhookCreatedAt).toISOString(),
     });
 
     // 3. 确定 userId
@@ -163,6 +164,7 @@ export const POST = Webhook({
       event_type: eventType || "checkout.completed",
       payload: { customer, product, webhookId, ...rest },
       processed: false,
+      webhook_created_at: new Date(rest.webhookCreatedAt).toISOString(),
     });
 
     // 3. 确定 userId
