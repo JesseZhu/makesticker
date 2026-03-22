@@ -87,19 +87,18 @@ export default function ProfilePage() {
       setUser(user);
 
       // Profile, Memes, Transactions & Products
-      const [{ data: mData }, initialTx, productsRes] =
-        await Promise.all([
-          supabase
-            .from("memes")
-            .select("*")
-            .eq("user_id", user.id)
-            .order("created_at", { ascending: false }),
-          getTransactionsAction(0, 10),
-          getCreemProductsAction(),
-        ]);
+      const [{ data: mData }, initialTx, productsRes] = await Promise.all([
+        supabase
+          .from("memes")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false }),
+        getTransactionsAction(0, 10),
+        getCreemProductsAction(),
+      ]);
 
       // Refresh credits from transactions, then fetch corrected profile
-      await supabase.rpc('refresh_user_credits', { user_uuid: user.id });
+      await supabase.rpc("refresh_user_credits", { user_uuid: user.id });
       const { data: pData } = await supabase
         .from("profiles")
         .select("*")

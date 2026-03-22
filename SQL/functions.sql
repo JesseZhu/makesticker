@@ -155,7 +155,7 @@ CREATE OR REPLACE FUNCTION public.process_payment(
   user_uuid       UUID,
   item_type       TEXT,
   amount_credits  INTEGER,
-  expires_in_days INTEGER DEFAULT NULL
+  period_end_date TIMESTAMPTZ DEFAULT NULL
 )
 RETURNS VOID AS $$
 BEGIN
@@ -163,7 +163,7 @@ BEGIN
     UPDATE public.profiles
     SET plan = 'pro',
         credits = credits + amount_credits,
-        subscription_ends_at = now() + interval '1 month'
+        subscription_ends_at = COALESCE(period_end_date, now() + interval '1 month')
     WHERE id = user_uuid;
 
     INSERT INTO public.transactions (user_id, credit_change, remaining, source_type, expires_at)
@@ -172,10 +172,7 @@ BEGIN
       amount_credits,
       amount_credits,
       'subscription',
-      CASE
-        WHEN expires_in_days IS NOT NULL THEN now() + (expires_in_days || ' days')::interval
-        ELSE now() + interval '1 month'
-      END
+      COALESCE(period_end_date, now() + interval '1 month')
     );
 
   ELSIF item_type = 'one_time' THEN
@@ -189,10 +186,7 @@ BEGIN
       amount_credits,
       amount_credits,
       'top_up',
-      CASE
-        WHEN expires_in_days IS NOT NULL THEN now() + (expires_in_days || ' days')::interval
-        ELSE NULL
-      END
+      NULL
     );
   END IF;
 END;
@@ -211,7 +205,25 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- ── update_updated_at_column ─────────────────────────────────
+-- ── increment_retry_count (webhook_events) ─────────────────────
+CREATE OR REPLACE FUNCTION public.increment_retry_count(p_event_id TEXT)
+RETURNS VOID AS $$
+BEGIN
+  UPDATE public.creem_webhook_events
+  SET retry_count = COALESCE(retry_count, 0) + 1
+  WHERE creem_event_id = p_event_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ── increment_subscription_retry_count ─────────────────────────
+CREATE OR REPLACE FUNCTION public.increment_subscription_retry_count(p_uni TEXT)
+RETURNS VOID AS $$
+BEGIN
+  UPDATE public.creem_subscriptions
+  SET retry_count = COALESCE(retry_count, 0) + 1
+  WHERE uni = p_uni;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 CREATE OR REPLACE FUNCTION public.update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN

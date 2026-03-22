@@ -25,7 +25,6 @@ export async function handleOneTimePurchase(
   },
 ) {
   const config = getEntitlementByProductId(params.productId);
-
   if (!config) {
     console.warn(
       `[handleOneTimePurchase] No entitlement config for product ${params.productId}`,
@@ -57,7 +56,7 @@ export async function handleOneTimePurchase(
       product_name: params.productName,
       amount: params.amount,
       currency: params.currency,
-      status: "completed",
+      status: "pending",
       checkout_id: params.checkoutId ?? null,
       metadata: params.metadata ?? {},
     },
@@ -66,20 +65,13 @@ export async function handleOneTimePurchase(
 
   if (orderError) throw new Error(`Order upsert failed: ${orderError.message}`);
 
-  if (!config) {
-    console.warn(
-      `[handleSubscriptionGrant] No entitlement config for product ${params.productId}`,
-    );
-    return { skipped: false, entitlementGranted: false };
-  }
-
   // 3. 发放权益（需要 user_id）
   await grantEntitlement(db, {
     userId: params.userId,
     config: config,
   });
 
-  return { skipped: false };
+  return { skipped: false, entitlementGranted: true };
 }
 
 // ----------------------------------------------------------------
@@ -100,8 +92,23 @@ export async function handleSubscriptionGrant(
     trialEnd?: string;
     metadata?: Record<string, unknown>;
     reason: string; // 触发原因，用于日志
+    uni: string; // 幂等约束字段
   },
 ) {
+  // 0. 幂等检查：订单是否已处理
+  const { data: existingSubscription } = await db
+    .from("creem_subscriptions")
+    .select("id, status")
+    .eq("uni", params.uni)
+    .maybeSingle();
+
+  if (existingSubscription?.status === "active") {
+    console.log(
+      `[handleSubscriptionGrant] Subscription ${params.creemSubscriptionId} already processed, skipping.`,
+    );
+    return { skipped: true, reason: "already_processed" };
+  }
+
   // 1. 插入/更新订阅记录
   const { error: subError } = await db.from("creem_subscriptions").upsert(
     {
@@ -116,18 +123,15 @@ export async function handleSubscriptionGrant(
       current_period_end: params.currentPeriodEnd ?? null,
       cancel_at_period_end: false,
       metadata: params.metadata ?? {},
+      reason: params.reason,
+      uni: params.uni,
     },
-    { onConflict: "creem_subscription_id" },
+    { onConflict: "uni" },
   );
 
   if (subError) {
     throw new Error(`Subscription upsert failed: ${subError.message}`);
   }
-
-  if (!params.userId)
-    console.warn(
-      `[handleSubscriptionGrant] No user_id for subscription ${params.creemSubscriptionId}`,
-    );
 
   const config = getEntitlementByProductId(params.productId);
 
@@ -138,10 +142,16 @@ export async function handleSubscriptionGrant(
     return { skipped: false, entitlementGranted: false };
   }
 
+  if (params.reason != "subscription_paid") {
+    console.warn(`[handleSubscriptionGrant] subscription  not paid`);
+    return { skipped: false, entitlementGranted: false };
+  }
+
   // 2. 发放权益（包含当前周期结束时间作为过期时间）
   await grantEntitlement(db, {
     userId: params.userId,
     config: config,
+    period_end_date: params.currentPeriodEnd, // 订阅权益过期时间与当前周期结束时间一致
   });
 
   return { skipped: false, entitlementGranted: true };
@@ -176,25 +186,6 @@ export async function handleSubscriptionRevoke(
 
   if (!params.userId) return;
 
-  // 2. 撤销该订阅关联的所有活跃权益
-  const { error: revokeError } = await db
-    .from("user_entitlements")
-    .update({
-      is_active: false,
-      revoked_at: new Date().toISOString(),
-    })
-    .eq("user_id", params.userId)
-    .eq("source_type", "subscription")
-    .eq("source_id", params.creemSubscriptionId)
-    .eq("is_active", true);
-
-  if (revokeError) {
-    console.error(
-      "[handleSubscriptionRevoke] revoke entitlement error:",
-      revokeError,
-    );
-  }
-
   console.log(
     `[handleSubscriptionRevoke] Revoked entitlements for user ${params.userId}, sub ${params.creemSubscriptionId}, status: ${params.newStatus}`,
   );
@@ -208,14 +199,14 @@ async function grantEntitlement(
   params: {
     userId: string;
     config: Entitlement;
+    period_end_date?: Date; // 可选：订阅权益的过期时间
   },
 ) {
-  // entitlementKey: string;
-  // sourceType: string;
   const { error } = await db.rpc("process_payment", {
     user_uuid: params.userId,
     item_type: params.config.type,
     amount_credits: params.config.credits,
+    period_end_date: params.period_end_date,
   });
 
   if (error) {
@@ -226,4 +217,44 @@ async function grantEntitlement(
   console.log(
     `[grantEntitlement]  ✅  Granted "${params.config.entitlementKey}" to user ${params.userId} (source: ${params.config.type}/${params.config.credits})`,
   );
+}
+
+/**
+ * 将事件标记为处理成功
+ */
+export async function markSubscriptionProcessed(db: DB, uni: string) {
+  const { error } = await db
+    .from("creem_subscriptions")
+    .update({
+      processed: true,
+      processed_at: new Date().toISOString(),
+    })
+    .eq("uni", uni);
+
+  if (error) {
+    console.error(`[markEventProcessed] Failed for ${uni}:`, error);
+  }
+}
+
+/**
+ * 将事件标记为处理失败（记录错误，便于排查和手动重试）
+ */
+export async function markSubscriptionFailed(
+  db: DB,
+  uni: string,
+  errorMsg?: string,
+) {
+  await db.rpc("increment_subscription_retry_count", { p_uni: uni });
+  if (errorMsg) {
+    console.warn(`[markSubscriptionFailed] Error logged for ${uni}:`, errorMsg);
+  }
+}
+
+export async function markCheckOutComplete(db: DB, creemOrderId: string) {
+  await db
+    .from("creem_orders")
+    .update({
+      status: "completed",
+    })
+    .eq("creem_order_id", creemOrderId);
 }

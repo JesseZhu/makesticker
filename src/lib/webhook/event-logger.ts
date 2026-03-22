@@ -94,7 +94,7 @@ export async function tryRecordWebhookEvent(
     event_type: eventType,
     payload,
     processed: false,
-    webhook_created_at: webhookCreatedAt,
+    webhook_created_at: new Date(webhookCreatedAt).toISOString(),
   });
 
   if (error) {
@@ -136,12 +136,7 @@ export async function markEventFailed(
 ) {
   await db
     .from("creem_webhook_events")
-    .update({
-      error: errorMsg,
-      retry_count: db.rpc(
-        "increment_retry_count" as never,
-        { p_event_id: eventId } as never,
-      ),
-    })
+    .update({ error: errorMsg })
     .eq("creem_event_id", eventId);
+  await db.rpc("increment_retry_count", { p_event_id: eventId }); // 可选：增加重试计数，便于监控和自动重试策略
 }

@@ -31,7 +31,9 @@
       "WebFetch(domain:docs.creem.io)",
       "Bash(grep -r \"referenceId\\\\|request_id\\\\|requestId\" /Users/Jesse/Documents/makememe-clone/node_modules/@creem_io/nextjs/dist/*.js)",
       "Bash(ls /Users/Jesse/Documents/makememe-clone/*.toml /Users/Jesse/Documents/makememe-clone/supabase*)",
-      "Bash(npx supabase:*)"
+      "Bash(npx supabase:*)",
+      "Bash(supabase status:*)",
+      "mcp__supabase__execute_sql"
     ]
   },
   "enableAllProjectMcpServers": true,

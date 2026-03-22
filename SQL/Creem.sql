@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS creem_orders (
 -- 3. 订阅订单表
 CREATE TABLE IF NOT EXISTS creem_subscriptions (
   id                     UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-  creem_subscription_id  TEXT        UNIQUE NOT NULL,
+  creem_subscription_id  TEXT        NOT NULL,
+  uni                    TEXT        NOT NULL,
+  reason                TEXT,
   creem_customer_id      TEXT        NOT NULL,
   user_id                UUID        REFERENCES auth.users(id) ON DELETE SET NULL,
   product_id             TEXT        NOT NULL,
@@ -51,8 +53,12 @@ CREATE TABLE IF NOT EXISTS creem_subscriptions (
   canceled_at            TIMESTAMPTZ,
   trial_end              TIMESTAMPTZ,
   metadata               JSONB       NOT NULL DEFAULT '{}',
+  processed              BOOLEAN     NOT NULL DEFAULT FALSE,
+  processed_at           TIMESTAMPTZ,
+  retry_count            INTEGER     NOT NULL DEFAULT 0,
   created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT creem_subscriptions_uni_key UNIQUE (uni)
 );
 
 -- 4. Webhook 事件幂等日志
