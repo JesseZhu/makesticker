@@ -37,6 +37,8 @@ RETURNS VOID AS $$
 DECLARE
   remaining_to_deduct INTEGER := amount;
   tx RECORD;
+  sub_end TIMESTAMPTZ;
+  sub_active BOOLEAN;
 BEGIN
   IF (
     SELECT COALESCE(SUM(remaining), 0)
@@ -46,8 +48,16 @@ BEGIN
     RAISE EXCEPTION 'Insufficient credits';
   END IF;
 
+  -- 查询用户订阅状态
+  SELECT
+    COALESCE(MAX(current_period_end) > NOW(), FALSE),
+    COALESCE(MAX(status) IN ('active','trialing'), FALSE)
+  INTO sub_end, sub_active
+  FROM public.creem_subscriptions
+  WHERE user_id = user_uuid;
+
   FOR tx IN
-    SELECT id, remaining FROM public.transactions
+    SELECT id, remaining, source_type, expires_at FROM public.transactions
     WHERE user_id = user_uuid AND remaining > 0
     ORDER BY
       CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC,
@@ -55,6 +65,13 @@ BEGIN
   LOOP
     IF remaining_to_deduct <= 0 THEN
       EXIT;
+    END IF;
+
+    -- 订阅积分需检查订阅是否仍在有效期内
+    IF tx.source_type = 'subscription' THEN
+      IF NOT sub_active OR sub_end IS NULL OR sub_end <= NOW() THEN
+        CONTINUE; -- 订阅已失效，跳过
+      END IF;
     END IF;
 
     IF tx.remaining >= remaining_to_deduct THEN
@@ -216,14 +233,79 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ── increment_subscription_retry_count ─────────────────────────
-CREATE OR REPLACE FUNCTION public.increment_subscription_retry_count(p_uni TEXT)
+CREATE OR REPLACE FUNCTION public.increment_subscription_retry_count(idempotencyKey TEXT)
 RETURNS VOID AS $$
 BEGIN
-  UPDATE public.creem_subscriptions
+  UPDATE public.creem_subscription_events
   SET retry_count = COALESCE(retry_count, 0) + 1
-  WHERE uni = p_uni;
+  WHERE id = idempotencyKey;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ── handle_subscription_revoke ─────────────────────────────────
+-- 订阅撤销：有效期过后降级到 Basic，清零订阅积分
+-- 幂等：已是 Basic 或订阅仍有效则跳过
+CREATE OR REPLACE FUNCTION public.handle_subscription_revoke(
+  p_user_id         UUID,
+  p_subscription_id TEXT,
+  p_reason          TEXT DEFAULT NULL,
+  p_payload         JSONB DEFAULT '{}'
+)
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE
+  v_plan         TEXT;
+  v_period_end   TIMESTAMPTZ;
+BEGIN
+  -- 查询用户当前 plan 和订阅到期时间
+  SELECT plan, subscription_ends_at
+  INTO v_plan, v_period_end
+  FROM profiles
+  WHERE id = p_user_id;
+
+  -- 用户不存在
+  IF v_plan IS NULL THEN
+    RAISE NOTICE 'User % not found', p_user_id;
+    RETURN;
+  END IF;
+
+  -- 已是 Basic，无需操作
+  IF v_plan = 'basic' THEN
+    RAISE NOTICE 'User % already on basic, skip', p_user_id;
+    RETURN;
+  END IF;
+
+  -- 订阅仍在有效期内，不操作
+  IF v_period_end IS NOT NULL AND v_period_end > NOW() THEN
+    RAISE NOTICE 'Subscription for user % still active, skip', p_user_id;
+    RETURN;
+  END IF;
+
+  -- 撤销订阅积分：将该用户所有订阅来源的积分 remaining 设为 0
+  UPDATE public.transactions
+  SET remaining = 0
+  WHERE user_id = p_user_id
+    AND source_type = 'subscription'
+    AND remaining > 0;
+
+  -- 降级到 Basic，同步 credits 为剩余可用积分（非订阅来源）
+  UPDATE public.profiles
+  SET plan = 'basic',
+      subscription_ends_at = NULL,
+      credits = COALESCE(
+        (SELECT SUM(remaining)
+         FROM public.transactions
+         WHERE user_id = p_user_id AND remaining > 0),
+        0
+      )
+  WHERE id = p_user_id;
+
+  -- 记录撤销事件
+  INSERT INTO public.creem_subscriptions_revoke_events
+    (user_id, creem_subscription_id, reason, payload)
+  VALUES
+    (p_user_id, p_subscription_id, p_reason, p_payload);
+END;
+$$;
 CREATE OR REPLACE FUNCTION public.update_updated_at_column()
 RETURNS TRIGGER AS $$
 BEGIN

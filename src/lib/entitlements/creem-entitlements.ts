@@ -9,7 +9,6 @@ export interface Entitlement {
   description: string;
   type: "one_time" | "pro";
   /** 积分过期天数，null 表示永久有效 */
-  expiresInDays: number | null;
 }
 
 export type ProductEntitlements = Record<string, Entitlement>;
@@ -27,14 +26,12 @@ export const productEntitlements: ProductEntitlements = {
     credits: 50,
     description: "50 Credits Pack",
     type: "one_time",
-    expiresInDays: null, // 永久有效
   },
   prod_yyyyyyyyy: {
     entitlementKey: "credits_500",
     credits: 500,
     description: "500 Credits Pack",
     type: "one_time",
-    expiresInDays: null,
   },
 
   // ============================================================
@@ -45,7 +42,6 @@ export const productEntitlements: ProductEntitlements = {
     credits: 300,
     type: "pro",
     description: "Pro Monthly - 300 Credits/month",
-    expiresInDays: 30,
   },
 
   prod_pro_yearly: {
@@ -53,7 +49,6 @@ export const productEntitlements: ProductEntitlements = {
     credits: 3000,
     type: "pro",
     description: "Pro Yearly - 3000 Credits/year",
-    expiresInDays: 365,
   },
 };
 

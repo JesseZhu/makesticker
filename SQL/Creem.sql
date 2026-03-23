@@ -75,6 +75,26 @@ CREATE TABLE IF NOT EXISTS creem_webhook_events (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 5. subscription 事件幂等日志
+CREATE TABLE IF NOT EXISTS creem_subscription_events (
+  -- 主键，即我们拼装出来的 幂等键 (Idempotency Key)
+  id TEXT PRIMARY KEY,
+  reason TEXT NOT NULL,   -- 记录事件类型/原因，例如 'subscription_paid'
+  creem_subscription_id TEXT,   -- 关联的订阅 ID 或订单 ID，方便日后按用户或订阅反查
+  payload JSONB,   -- 保存完整的 webhook 原始数据，用 JSONB 格式方便日后查询特定字段
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),  -- 记录处理时间
+  processed      BOOLEAN     NOT NULL DEFAULT FALSE,
+  retry_count    INTEGER     NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS creem_subscription_revoke_events (
+  id                       UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                  UUID        NOT NULL,
+  creem_subscription_id    TEXT,
+  reason                   TEXT,
+  payload                  JSONB,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- ── 索引 ──────────────────────────────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_creem_customers_user_id       ON creem_customers(user_id);
@@ -86,6 +106,7 @@ CREATE INDEX IF NOT EXISTS idx_creem_subs_status             ON creem_subscripti
 CREATE INDEX IF NOT EXISTS idx_webhook_events_type           ON creem_webhook_events(event_type);
 CREATE INDEX IF NOT EXISTS idx_webhook_events_processed      ON creem_webhook_events(processed);
 CREATE INDEX IF NOT EXISTS idx_webhook_events_created        ON creem_webhook_events(created_at DESC);
+CREATE INDEX idx_creem_subscription_events_sub_id ON creem_subscription_events(creem_subscription_id);
 
 -- ── updated_at 自动触发器 ─────────────────────────────────────────
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -101,6 +122,8 @@ ALTER TABLE creem_customers          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE creem_orders             ENABLE ROW LEVEL SECURITY;
 ALTER TABLE creem_subscriptions      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE creem_webhook_events     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE creem_subscription_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE creem_subscription_revoke_events ENABLE ROW LEVEL SECURITY;
 
 -- 用户只能读自己的数据
 CREATE POLICY "own_customers"    ON creem_customers          FOR SELECT USING (auth.uid() = user_id);
@@ -109,4 +132,10 @@ CREATE POLICY "own_subs"         ON creem_subscriptions      FOR SELECT USING (a
 
 -- Webhook 事件表仅 service_role 可操作
 CREATE POLICY "service_webhook_events" ON creem_webhook_events
+  FOR ALL USING (auth.role() = 'service_role');
+
+CREATE POLICY "service_subscription_events" ON creem_subscription_events
+  FOR ALL USING (auth.role() = 'service_role');
+
+CREATE POLICY "service_subscription_revoke_events" ON creem_subscription_revoke_events
   FOR ALL USING (auth.role() = 'service_role');

@@ -108,6 +108,47 @@ export async function tryRecordWebhookEvent(
   return "new";
 }
 
+export async function tryRecordSubscriptionWebhookEvent(
+  db: DB,
+  idempotencyKey: string,
+  reason: string,
+  creem_subscription_id: string,
+  payload: Record<string, unknown>,
+): Promise<EventLogStatus> {
+  // 查询是否已有记录
+  const { data: existing } = await db
+    .from("creem_subscription_events")
+    .select("id, processed")
+    .eq("id", idempotencyKey)
+    .single();
+
+  if (existing) {
+    if (existing.processed) {
+      return "already_processed";
+    }
+    // 已有记录但未处理（上次可能失败了），允许重试
+    return "processing";
+  }
+
+  // 插入新事件记录
+  const { error } = await db.from("creem_subscription_events").insert({
+    id: idempotencyKey,
+    reason: reason,
+    creem_subscription_id: creem_subscription_id,
+    payload: payload,
+    processed: false,
+  });
+
+  if (error) {
+    if (error.code === "23505") {
+      return "processing";
+    }
+    throw new Error(`Failed to record webhook event: ${error.message}`);
+  }
+
+  return "new";
+}
+
 /**
  * 将事件标记为处理成功
  */
@@ -139,4 +180,46 @@ export async function markEventFailed(
     .update({ error: errorMsg })
     .eq("creem_event_id", eventId);
   await db.rpc("increment_retry_count", { p_event_id: eventId }); // 可选：增加重试计数，便于监控和自动重试策略
+}
+
+/**
+ * 将事件标记为处理成功
+ */
+export async function markSubscriptionEventProcessed(
+  db: DB,
+  idempotencyKey: string,
+) {
+  const { error } = await db
+    .from("creem_subscription_events")
+    .update({
+      processed: true,
+      processed_at: new Date().toISOString(),
+    })
+    .eq("id", idempotencyKey);
+
+  if (error) {
+    console.error(
+      `[markSubscriptionEventProcessed] Failed for ${idempotencyKey}:`,
+      error,
+    );
+  }
+}
+
+/**
+ * 将事件标记为处理失败（记录错误，便于排查和手动重试）
+ */
+export async function markSubscriptionEventFailed(
+  db: DB,
+  idempotencyKey: string,
+  errorMsg?: string,
+) {
+  await db.rpc("increment_subscription_retry_count", {
+    idempotencyKey: idempotencyKey,
+  });
+  if (errorMsg) {
+    console.warn(
+      `[markSubscriptionEventFailed] Error logged for ${idempotencyKey}:`,
+      errorMsg,
+    );
+  }
 }
