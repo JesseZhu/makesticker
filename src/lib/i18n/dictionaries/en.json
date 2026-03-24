@@ -6,8 +6,8 @@
     "signIn": "Sign In"
   },
   "hero": {
-    "title": "AI Meme Generator – Online Meme Maker",
-    "subtitle": "Create Viral Memes in moments — Powered by Gemini 1.5"
+    "title": "AI Sticker Generator – Online Sticker Maker",
+    "subtitle": "Create Viral Stickers in moments — Powered by Gemini 1.5"
   },
   "steps": {
     "upload": "Upload Your Image",
@@ -18,8 +18,23 @@
     "aiModel": "AI Model",
     "showCaptions": "Show Captions",
     "autoText": "Auto-generate text",
-    "btnGenerate": "Generate Meme",
+    "btnGenerate": "Generate Sticker",
     "btnGenerating": "Generating Magic..."
+  },
+  "features": {
+    "subtitle": "Everything you need to create viral stickers in seconds",
+    "items": [
+      { "title": "AI-Powered Captions", "desc": "Gemini 1.5 generates witty, viral-worthy text in seconds" },
+      { "title": "8 Unique Art Styles", "desc": "From Ghibli to Neon Cyberpunk, find your perfect aesthetic" },
+      { "title": "Instant Download", "desc": "Save your sticker in high quality, ready to share anywhere" }
+    ]
+  },
+  "faq": {
+    "items": [
+      { "q": "How do credits work?", "a": "Each sticker generation costs 1 credit. Credits expire 30 days after earning. Subscription credits refresh monthly." },
+      { "q": "Can I cancel anytime?", "a": "Yes, you can cancel your subscription at any time. Your remaining subscription credits will still be usable until the billing period ends." },
+      { "q": "Are generated stickers mine?", "a": "Yes, all stickers you create are yours to use, share, and commercialize however you like." }
+    ]
   },
   "preview": {
     "title": "Live Preview",

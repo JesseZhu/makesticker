@@ -116,6 +116,8 @@ const STYLES = [
 
 export default function HomePage() {
   const { t } = useI18n();
+  const featuresRef = useRef<HTMLElement>(null);
+  const faqRef = useRef<HTMLElement>(null);
   const pricingRef = useRef<HTMLElement>(null);
   const [selectedStyle, setSelectedStyle] = useState("ghibli");
   const [showCaptions, setShowCaptions] = useState(true);
@@ -151,6 +153,10 @@ export default function HomePage() {
     init();
   }, []);
 
+  const scrollToFeatures = () =>
+    featuresRef.current?.scrollIntoView({ behavior: "smooth" });
+  const scrollToFaq = () =>
+    faqRef.current?.scrollIntoView({ behavior: "smooth" });
   const scrollToPricing = () =>
     pricingRef.current?.scrollIntoView({ behavior: "smooth" });
 
@@ -236,7 +242,7 @@ export default function HomePage() {
       setCaptions(result.captions);
       if (result.imageUrl) setPreviewUrl(result.imageUrl);
       setCredits((prev) => (prev !== null ? prev - 1 : null));
-      toast.success("Meme created!");
+      toast.success("Sticker created!");
     } else {
       toast.error(result.error);
     }
@@ -268,14 +274,26 @@ export default function HomePage() {
               <div className="bg-primary p-1.5 rounded-lg">
                 <Sparkles className="w-5 h-5 text-primary-foreground" />
               </div>
-              <span className="font-bold text-xl tracking-tight">MakeMeme</span>
+              <span className="font-bold text-xl tracking-tight">MakeSticker</span>
             </div>
             <div className="hidden md:flex items-center gap-6">
+              <button
+                onClick={scrollToFeatures}
+                className="text-sm font-bold text-muted-foreground hover:text-primary transition-colors uppercase tracking-widest"
+              >
+                {t("nav.features")}
+              </button>
               <button
                 onClick={scrollToPricing}
                 className="text-sm font-bold text-muted-foreground hover:text-primary transition-colors uppercase tracking-widest"
               >
                 {t("nav.pricing")}
+              </button>
+              <button
+                onClick={scrollToFaq}
+                className="text-sm font-bold text-muted-foreground hover:text-primary transition-colors uppercase tracking-widest"
+              >
+                {t("nav.faq")}
               </button>
             </div>
           </div>
@@ -558,6 +576,32 @@ export default function HomePage() {
               </Card>
             </section>
 
+        {/* Features Section */}
+        <section ref={featuresRef} className="py-20 scroll-mt-20">
+          <div className="text-center mb-16 space-y-4">
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight">
+              {t("nav.features")}
+            </h2>
+            <p className="text-muted-foreground text-lg">
+              {t("features.subtitle")}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {(t("features.items", { returnObjects: true }) as Array<{title: string; desc: string}>).map((f, i) => (
+              <Card
+                key={i}
+                className="rounded-2xl border border-border p-6 text-center hover:border-primary/30 transition-all"
+              >
+                <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-4">
+                  {i === 0 ? <Sparkles className="w-6 h-6" /> : i === 1 ? <Zap className="w-6 h-6" /> : <Rocket className="w-6 h-6" />}
+                </div>
+                <h3 className="font-bold text-lg mb-2">{f.title}</h3>
+                <p className="text-sm text-muted-foreground">{f.desc}</p>
+              </Card>
+            ))}
+          </div>
+        </section>
+
         {/* Pricing Section */}
         <section ref={pricingRef} className="py-20 scroll-mt-20">
           <div className="text-center mb-16 space-y-4">
@@ -748,6 +792,23 @@ export default function HomePage() {
                 )}
               </CardFooter>
             </Card>
+          </div>
+        </section>
+
+        {/* FAQ Section */}
+        <section ref={faqRef} className="py-20 scroll-mt-20">
+          <div className="text-center mb-16 space-y-4">
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight">
+              {t("nav.faq")}
+            </h2>
+          </div>
+          <div className="max-w-2xl mx-auto space-y-4">
+            {(t("faq.items", { returnObjects: true }) as Array<{q: string; a: string}>).map((item, i) => (
+              <Card key={i} className="rounded-2xl border border-border p-6">
+                <h3 className="font-bold text-base mb-2">{item.q}</h3>
+                <p className="text-sm text-muted-foreground">{item.a}</p>
+              </Card>
+            ))}
           </div>
         </section>
       </main>

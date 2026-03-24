@@ -6,20 +6,35 @@
     "signIn": "登录"
   },
   "hero": {
-    "title": "AI 梗图生成器 – 在线制作神器",
-    "subtitle": "瞬间创作爆款梗图 — 由 Gemini 1.5 提供动力"
+    "title": "AI 贴纸生成器 – 在线制作神器",
+    "subtitle": "瞬间创作爆款贴纸 — 由 Gemini 1.5 提供动力"
   },
   "steps": {
     "upload": "上传你的图片",
     "uploadHint": "点击或拖拽图片到此处上传",
     "uploadFormats": "支持 PNG, JPG, WEBP (最大 5MB)",
     "pickStyle": "选择 AI 风格",
-    "generate": "生成梗图",
+    "generate": "生成贴纸",
     "aiModel": "AI 模型",
     "showCaptions": "显示文案",
     "autoText": "自动生成文案文字",
-    "btnGenerate": "立即生成梗图",
+    "btnGenerate": "立即生成贴纸",
     "btnGenerating": "AI 正在发力..."
+  },
+  "features": {
+    "subtitle": "快速创作爆款贴纸所需的一切",
+    "items": [
+      { "title": "AI 生成文案", "desc": "Gemini 1.5 秒速生成趣味、吸睛的文案" },
+      { "title": "8 种独特艺术风格", "desc": "从宫崎骏到赛博朋克，找到你的专属风格" },
+      { "title": "即时下载", "desc": "高质量保存，随时随地分享" }
+    ]
+  },
+  "faq": {
+    "items": [
+      { "q": "积分如何计算？", "a": "每次生成消耗 1 积分。积分自获得起 30 天有效，订阅积分每月重置。" },
+      { "q": "可以随时取消订阅吗？", "a": "可以随时取消，取消后剩余订阅积分在当前周期结束前仍可正常使用。" },
+      { "q": "生成的贴纸归我所有吗？", "a": "是的，所有贴纸均可自由使用、分享和商业化。" }
+    ]
   },
   "preview": {
     "title": "实时预览",
@@ -48,7 +63,7 @@
     },
     "oneTime": {
       "name": "单次购买",
-      "price": "$5.00",
+      "price": "$5",
       "period": "按需购买",
       "features": ["包含 50 积分", "积分永久有效", "无月费，按需充值", "适合偶尔使用的用户"],
       "button": "立即购买"

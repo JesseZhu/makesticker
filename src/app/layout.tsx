@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MakeMeme - AI Meme Generator",
-  description: "Create viral AI memes in seconds",
+  title: "MakeSticker - AI Sticker Generator",
+  description: "Create viral AI stickers in seconds",
 };
 
 export default function RootLayout({

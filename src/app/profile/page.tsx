@@ -126,7 +126,7 @@ export default function ProfilePage() {
     const { error } = await supabase.from("memes").delete().eq("id", id);
     if (!error) {
       setMemes(memes.filter((m) => m.id !== id));
-      toast.success("Meme deleted");
+      toast.success("Sticker deleted");
     }
   };
 
@@ -160,7 +160,7 @@ export default function ProfilePage() {
             <div className="bg-primary p-1.5 rounded-lg group-hover:scale-110 transition-transform">
               <Sparkles className="w-5 h-5 text-primary-foreground" />
             </div>
-            <span className="font-bold text-xl tracking-tight">MakeMeme</span>
+            <span className="font-bold text-xl tracking-tight">MakeSticker</span>
           </Link>
           <div className="flex items-center gap-4">
             <div className="bg-primary/10 px-4 py-1.5 rounded-full border border-primary/20 flex items-center gap-2">
@@ -322,7 +322,7 @@ export default function ProfilePage() {
                   <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto">
                     <ImageIcon className="w-10 h-10 text-muted-foreground/30" />
                   </div>
-                  <p className="text-xl font-bold">No memes yet</p>
+                  <p className="text-xl font-bold">No stickers yet</p>
                   <Link href="/">
                     <Button
                       size="lg"

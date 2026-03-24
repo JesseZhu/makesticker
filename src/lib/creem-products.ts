@@ -46,7 +46,7 @@ export const CREEM_PRODUCTS: CreemProduct[] = [
     features: [
       "50 credits forever",
       "No expiration",
-      "Works with all meme styles",
+      "Works with all sticker styles",
     ],
     recommended: false,
   },
@@ -62,7 +62,7 @@ export const CREEM_PRODUCTS: CreemProduct[] = [
     features: [
       "500 credits forever",
       "No expiration",
-      "Works with all meme styles",
+      "Works with all sticker styles",
     ],
     recommended: true,
   },
@@ -79,7 +79,7 @@ export const CREEM_PRODUCTS: CreemProduct[] = [
     features: [
       "300 credits per month",
       "Cancel anytime",
-      "Access to all meme styles",
+      "Access to all sticker styles",
       "Priority generation",
     ],
     recommended: false,
@@ -97,7 +97,7 @@ export const CREEM_PRODUCTS: CreemProduct[] = [
     features: [
       "3000 credits per year",
       "Cancel anytime",
-      "Access to all meme styles",
+      "Access to all sticker styles",
       "Priority generation",
     ],
     recommended: true,

@@ -85,7 +85,7 @@ export default function LoginPage() {
             {isSignUp ? "Create an Account" : "Welcome Back"}
           </CardTitle>
           <CardDescription>
-            {isSignUp ? "Sign up for MakeMeme" : "Sign in to your account"}
+            {isSignUp ? "Sign up for MakeSticker" : "Sign in to your account"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -136,7 +136,7 @@ export default function LoginPage() {
           </div>
           
           <div className="text-center text-sm text-muted-foreground mt-4">
-            {isSignUp ? "Already have an account?" : "New to MakeMeme?"}{" "}
+            {isSignUp ? "Already have an account?" : "New to MakeSticker?"}{" "}
             <button 
               onClick={(e) => { e.preventDefault(); setIsSignUp(!isSignUp); setErrorMsg(null); }}
               className="text-primary hover:underline font-bold"
