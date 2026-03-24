@@ -57,8 +57,8 @@
     --card-foreground: 0 0% 98%;
     --popover: 240 10% 5%;
     --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
+    --primary: 263 70% 58%;   /* 紫色品牌色，dark 模式下也保持品牌色 */
+    --primary-foreground: 0 0% 98%;
     --secondary: 240 3.7% 12%;
     --secondary-foreground: 0 0% 98%;
     --muted: 240 3.7% 15%;
@@ -67,9 +67,9 @@
     --accent-foreground: 0 0% 98%;
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 3.7% 18%;
-    --input: 240 3.7% 18%;
-    --ring: 240 4.9% 83.9%;
+    --border: 240 4% 22%;       /* 加深边框，暗色下更可见 */
+    --input: 240 4% 22%;
+    --ring: 263 70% 58%;
   }
 }
 

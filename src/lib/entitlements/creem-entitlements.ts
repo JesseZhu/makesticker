@@ -1,7 +1,10 @@
 /**
  * Creem 产品权益映射配置
- * 维护此文件即可管理所有产品和积分对应关系
+ * 数据来源: src/lib/creem-products.ts
+ * 新增/修改产品只需在 creem-products.ts 维护
  */
+
+import { CREEM_PRODUCTS } from "@/lib/creem-products";
 
 export interface Entitlement {
   entitlementKey: string;
@@ -15,42 +18,24 @@ export type ProductEntitlements = Record<string, Entitlement>;
 
 /**
  * 产品 ID → 权益映射表
- * 新增/修改产品只需在此处维护
+ * 从 creem-products.ts 自动生成，保持一致
  */
-export const productEntitlements: ProductEntitlements = {
-  // ============================================================
-  // 一次性购买
-  // ============================================================
-  prod_hCYOaOALsue1XQCYjauud: {
-    entitlementKey: "credits_50",
-    credits: 50,
-    description: "50 Credits Pack",
-    type: "one_time",
-  },
-  prod_yyyyyyyyy: {
-    entitlementKey: "credits_500",
-    credits: 500,
-    description: "500 Credits Pack",
-    type: "one_time",
-  },
-
-  // ============================================================
-  // 订阅
-  // ============================================================
-  prod_2O99IQ5tAbSe7QKS5UEbao: {
-    entitlementKey: "pro_monthly",
-    credits: 300,
-    type: "pro",
-    description: "Pro Monthly - 300 Credits/month",
-  },
-
-  prod_pro_yearly: {
-    entitlementKey: "pro_yearly",
-    credits: 3000,
-    type: "pro",
-    description: "Pro Yearly - 3000 Credits/year",
-  },
-};
+export const productEntitlements: ProductEntitlements = Object.fromEntries(
+  CREEM_PRODUCTS.map((p) => [
+    p.id,
+    {
+      entitlementKey:
+        p.billingType === "recurring"
+          ? p.interval === "year"
+            ? "pro_yearly"
+            : "pro_monthly"
+          : `credits_${p.credits}`,
+      credits: p.credits,
+      description: p.name,
+      type: p.billingType === "recurring" ? "pro" : "one_time",
+    },
+  ])
+);
 
 /**
  * 根据 entitlementKey 查找权益

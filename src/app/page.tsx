@@ -16,8 +16,8 @@ import {
   Rocket,
   Loader2,
   LogOut,
+  X,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,12 +46,13 @@ import {
 import { toast } from "sonner";
 import { generateMemeAction } from "./actions/generate-meme";
 import { checkInAction, getCheckInStatus } from "./actions/user-actions";
-import { getCreemProductsAction } from "./actions/creem-actions";
+import { createCheckoutAction } from "./actions/creem-actions";
 import { CreemCheckout } from "@creem_io/nextjs";
 import { createClient } from "@/lib/supabase";
 import { ModeToggle } from "@/components/mode-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
+import { CREEM_PRODUCTS } from "@/lib/creem-products";
 import Link from "next/link";
 
 const STYLES = [
@@ -127,7 +128,6 @@ export default function HomePage() {
   const [credits, setCredits] = useState<number | null>(null);
   const [plan, setPlan] = useState<string>("Basic");
   const [hasCheckedIn, setHasCheckedIn] = useState<boolean | null>(null); // null = loading
-  const [creemProducts, setCreemProducts] = useState<any[]>([]);
   const supabase = createClient();
 
   useEffect(() => {
@@ -147,10 +147,6 @@ export default function HomePage() {
         const status = await getCheckInStatus();
         setHasCheckedIn(status);
       }
-      const res = await getCreemProductsAction();
-      if (res.success) {
-        setCreemProducts(res.products);
-      }
     };
     init();
   }, []);
@@ -167,15 +163,15 @@ export default function HomePage() {
     setIsPaying(type);
 
     // 匹配逻辑：优先匹配 billing_type，辅助匹配名称
-    const product = creemProducts.find((p) => {
+    const product = CREEM_PRODUCTS.find((p) => {
       if (type === "pro") {
         return (
-          p.billing_type === "recurring" || p.name.toLowerCase().includes("pro")
+          p.billingType === "recurring" || p.name.toLowerCase().includes("pro")
         );
       }
       if (type === "oneTime") {
         return (
-          p.billing_type === "onetime" ||
+          p.billingType === "onetime" ||
           p.name.toLowerCase().includes("purchase") ||
           p.name.toLowerCase().includes("one")
         );
@@ -185,7 +181,7 @@ export default function HomePage() {
 
     if (!product) {
       const names =
-        creemProducts.map((p) => `${p.name} (${p.billing_type})`).join(", ") ||
+        CREEM_PRODUCTS.map((p) => `${p.name} (${p.billingType})`).join(", ") ||
         "None";
       toast.error("Product configuration error", {
         description: `Could not find a ${type} product. Available: [${names}]`,
@@ -257,9 +253,9 @@ export default function HomePage() {
   };
 
   // 从 Creem 产品中提取 Pro 订阅和一次性购买产品
-  const proProduct = creemProducts.find((p) => p.billing_type === "recurring");
-  const oneTimeProduct = creemProducts.find(
-    (p) => p.billing_type === "onetime",
+  const proProduct = CREEM_PRODUCTS.find((p) => p.billingType === "recurring");
+  const oneTimeProduct = CREEM_PRODUCTS.find(
+    (p) => p.billingType === "onetime",
   );
 
   return (
@@ -369,40 +365,82 @@ export default function HomePage() {
         </div>
       </nav>
 
-      <main className="max-w-7xl mx-auto px-4 py-12 md:py-20 space-y-32">
+      <main className="max-w-4xl mx-auto px-4 py-12 md:py-20 space-y-16">
         {/* Generator */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-          <div className="lg:col-span-8 space-y-12">
-            <section>
-              <div className="flex items-center gap-3 mb-6">
-                <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">
-                  1
-                </div>
-                <h3 className="text-xl font-bold tracking-tight">
-                  {t("steps.upload")}
-                </h3>
-              </div>
-              <label className="group relative border-2 border-dashed border-border hover:border-primary/50 transition-all rounded-3xl p-12 flex flex-col items-center justify-center gap-4 bg-card/50 cursor-pointer overflow-hidden shadow-sm">
-                <AnimatePresence>
-                  {previewUrl && (
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="absolute inset-0"
-                    >
-                      <img
-                        src={previewUrl}
-                        className="w-full h-full object-cover blur-[4px] opacity-20"
-                      />
-                    </motion.div>
+        <section>
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">
+              1
+            </div>
+            <h3 className="text-xl font-bold tracking-tight">
+              {t("steps.upload")}
+            </h3>
+          </div>
+          <div className="relative">
+            {previewUrl ? (
+              <>
+                <div className="relative rounded-2xl overflow-hidden border border-border max-w-md mx-auto">
+                  <img
+                    src={previewUrl}
+                    className="w-full object-contain block"
+                    style={{ maxHeight: "400px" }}
+                  />
+                  {/* Top caption */}
+                  {showCaptions && captions.top && (
+                    <div className="absolute top-3 inset-x-3 text-center pointer-events-none">
+                      <p className="text-white font-black text-xl uppercase leading-[0.9] drop-shadow-[0_2px_2px_rgba(0,0,0,1)] [text-stroke:1px_black] px-1">
+                        {captions.top}
+                      </p>
+                    </div>
                   )}
-                </AnimatePresence>
-                <div className="p-5 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-all z-10">
+                  {/* Bottom caption */}
+                  {showCaptions && captions.bottom && (
+                    <div className="absolute bottom-3 inset-x-3 text-center pointer-events-none">
+                      <p className="text-white font-black text-xl uppercase leading-[0.9] drop-shadow-[0_2px_2px_rgba(0,0,0,1)] [text-stroke:1px_black] px-1">
+                        {captions.bottom}
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-center mt-4">
+                  <label className="cursor-pointer">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full gap-2 font-bold border-border"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const input = document.getElementById("file-input") as HTMLInputElement;
+                        input?.click();
+                      }}
+                    >
+                      <Upload className="w-4 h-4" />
+                      Replace Image
+                    </Button>
+                    <input
+                      id="file-input"
+                      type="file"
+                      className="hidden"
+                      accept="image/*"
+                      onChange={(e) => {
+                        const s = e.target.files?.[0];
+                        if (s) {
+                          setFile(s);
+                          setPreviewUrl(URL.createObjectURL(s));
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <label className="group border-2 border-dashed border-border hover:border-primary/50 transition-all rounded-3xl p-12 flex flex-col items-center justify-center gap-4 bg-card/50 cursor-pointer">
+                <div className="p-5 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-all">
                   <Upload className="w-8 h-8 text-primary" />
                 </div>
-                <div className="text-center z-10">
+                <div className="text-center">
                   <p className="font-bold text-lg">
-                    {file ? file.name : t("steps.uploadHint")}
+                    {t("steps.uploadHint")}
                   </p>
                   <p className="text-sm text-muted-foreground mt-1">
                     {t("steps.uploadFormats")}
@@ -421,7 +459,9 @@ export default function HomePage() {
                   }}
                 />
               </label>
-            </section>
+            )}
+          </div>
+        </section>
 
             <section>
               <div className="flex items-center gap-3 mb-6">
@@ -517,40 +557,6 @@ export default function HomePage() {
                 </Button>
               </Card>
             </section>
-          </div>
-
-          <div className="lg:col-span-4 lg:sticky lg:top-24 h-fit">
-            <h3 className="text-xl font-bold tracking-tight mb-6 flex items-center gap-2 uppercase text-muted-foreground/80 text-sm">
-              <ImageIcon className="w-4 h-4" /> {t("preview.title")}
-            </h3>
-            <Card className="overflow-hidden border-2 border-primary/10 bg-card shadow-2xl rounded-3xl relative aspect-[4/5] flex items-center justify-center">
-              {previewUrl ? (
-                <img src={previewUrl} className="w-full h-full object-cover" />
-              ) : (
-                <div className="text-center p-8">
-                  <ImageIcon className="w-16 h-12 text-muted-foreground/20 mx-auto mb-4" />
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-50">
-                    {t("preview.hint")}
-                  </p>
-                </div>
-              )}
-              {showCaptions && captions.top && (
-                <div className="absolute top-6 inset-x-4 text-center pointer-events-none">
-                  <p className="text-white font-black text-3xl uppercase leading-[0.9] drop-shadow-[0_3px_3px_rgba(0,0,0,1)] [text-stroke:1.5px_black] px-2">
-                    {captions.top}
-                  </p>
-                </div>
-              )}
-              {showCaptions && captions.bottom && (
-                <div className="absolute bottom-6 inset-x-4 text-center pointer-events-none">
-                  <p className="text-white font-black text-3xl uppercase leading-[0.9] drop-shadow-[0_3px_3px_rgba(0,0,0,1)] [text-stroke:1.5px_black] px-2">
-                    {captions.bottom}
-                  </p>
-                </div>
-              )}
-            </Card>
-          </div>
-        </div>
 
         {/* Pricing Section */}
         <section ref={pricingRef} className="py-20 scroll-mt-20">
@@ -618,7 +624,7 @@ export default function HomePage() {
                       : t("pricing.pro.price")}
                   </span>
                   <span className="opacity-80 font-bold">
-                    {proProduct?.billing_period === "every-month"
+                    {proProduct?.interval === "month"
                       ? "/月"
                       : t("pricing.pro.period")}
                   </span>

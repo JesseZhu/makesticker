@@ -22,10 +22,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useI18n } from "@/components/i18n-provider";
 import { createClient } from "@/lib/supabase";
 import { getTransactionsAction } from "@/app/actions/user-actions";
-import { getCreemProductsAction } from "@/app/actions/creem-actions";
 import { toast } from "sonner";
 import Link from "next/link";
 import { CreemCheckout } from "@creem_io/nextjs";
+import { CREEM_PRODUCTS } from "@/lib/creem-products";
 
 // 统一的日期格式化函数，避免 hydration 不匹配
 const formatDate = (dateStr: string | null | undefined) => {
@@ -71,7 +71,6 @@ export default function ProfilePage() {
   const [hasMoreTx, setHasMoreTx] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [creemProducts, setCreemProducts] = useState<any[]>([]);
   const [isPaying, setIsPaying] = useState<string | null>(null);
   const supabase = createClient();
 
@@ -86,15 +85,14 @@ export default function ProfilePage() {
       }
       setUser(user);
 
-      // Profile, Memes, Transactions & Products
-      const [{ data: mData }, initialTx, productsRes] = await Promise.all([
+      // Profile, Memes, Transactions
+      const [{ data: mData }, initialTx] = await Promise.all([
         supabase
           .from("memes")
           .select("*")
           .eq("user_id", user.id)
           .order("created_at", { ascending: false }),
         getTransactionsAction(0, 10),
-        getCreemProductsAction(),
       ]);
 
       // Refresh credits from transactions, then fetch corrected profile
@@ -104,10 +102,6 @@ export default function ProfilePage() {
         .select("*")
         .eq("id", user.id)
         .single();
-
-      if (productsRes.success) {
-        setCreemProducts(productsRes.products);
-      }
 
       setProfile(pData);
       setMemes(mData || []);
@@ -259,12 +253,12 @@ export default function ProfilePage() {
               )}
             </div>
             {profile?.plan !== "pro" ? (
-              creemProducts.length > 0 ? (
+              true ? (
                 <div className="mt-6 z-10">
                   {(() => {
-                    const proProduct = creemProducts.find(
+                    const proProduct = CREEM_PRODUCTS.find(
                       (p) =>
-                        p.billingType === "subscription" ||
+                        p.billingType === "recurring" ||
                         p.name?.toLowerCase().includes("pro"),
                     );
                     if (!proProduct) return null;
