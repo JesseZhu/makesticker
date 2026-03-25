@@ -34,7 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,65 +53,7 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { useI18n } from "@/components/i18n-provider";
 import { CREEM_PRODUCTS } from "@/lib/creem-products";
 import Link from "next/link";
-
-const STYLES = [
-  {
-    id: "ghibli",
-    name: "Ghibli",
-    image: "/styles/Ghibli.webp",
-    prompt:
-      "Transform this image in the style of Studio Ghibli anime, hand-drawn animation aesthetic, soft colors, whimsical atmosphere, fantasy scenery",
-  },
-  {
-    id: "pixar",
-    name: "Pixar 3D",
-    image: "/styles/Pixar3D.webp",
-    prompt:
-      "Transform this image in Pixar 3D animation style, vibrant colors, expressive characters, cinematic lighting, high quality 3D render",
-  },
-  {
-    id: "pixel",
-    name: "Pixel Art",
-    image: "/styles/PixelArt.webp",
-    prompt:
-      "Convert this image to pixel art style, 8-bit retro gaming aesthetic, pixelated details, classic video game look",
-  },
-  {
-    id: "clay",
-    name: "Clay",
-    image: "/styles/Clay.webp",
-    prompt:
-      "Transform this image into clay animation style, stop-motion claymation look, textured surfaces, 3D clay sculpture",
-  },
-  {
-    id: "comic",
-    name: "Retro Comic",
-    image: "/styles/RetroComic.webp",
-    prompt:
-      "Transform this image in retro comic book style, bold ink outlines, halftone dots, vintage Marvel/DC superhero aesthetic",
-  },
-  {
-    id: "watercolor",
-    name: "Soothing Watercolor",
-    image: "/styles/SoothingWatercolor.webp",
-    prompt:
-      "Transform this image in soft watercolor painting style, gentle brush strokes, pastel colors, dreamy peaceful atmosphere",
-  },
-  {
-    id: "vaporwave",
-    name: "Vaporwave",
-    image: "/styles/VaporwaveMemphisPop.webp",
-    prompt:
-      "Transform this image in vaporwave aesthetic, neon pink and cyan colors, retrofuturistic 80s synthwave style, palm trees, grids",
-  },
-  {
-    id: "cyberpunk",
-    name: "Neon Cyberpunk",
-    image: "/styles/Neon_Cyberpunk.webp",
-    prompt:
-      "Transform this image in cyberpunk style, neon lights, futuristic cityscape, high-tech dystopian atmosphere, rain, reflections",
-  },
-];
+import { STYLES } from "@/lib/styles";
 
 export default function HomePage() {
   const { t } = useI18n();
@@ -120,7 +61,7 @@ export default function HomePage() {
   const faqRef = useRef<HTMLElement>(null);
   const pricingRef = useRef<HTMLElement>(null);
   const [selectedStyle, setSelectedStyle] = useState("ghibli");
-  const [showCaptions, setShowCaptions] = useState(true);
+  const [showCaptions] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isPaying, setIsPaying] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -230,12 +171,6 @@ export default function HomePage() {
     const formData = new FormData();
     formData.append("image", file);
     formData.append("style", selectedStyle);
-
-    // 获取当前风格的提示词
-    const currentStyle = STYLES.find((s) => s.id === selectedStyle);
-    if (currentStyle?.prompt) {
-      formData.append("prompt", currentStyle.prompt);
-    }
 
     const result = await generateMemeAction(formData);
     if (result.success) {
@@ -542,20 +477,6 @@ export default function HomePage() {
                         </SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="flex items-center justify-between p-5 bg-muted/30 rounded-2xl border">
-                    <div className="space-y-0.5">
-                      <Label className="text-sm font-bold opacity-80">
-                        {t("steps.showCaptions")}
-                      </Label>
-                      <p className="text-[10px] text-muted-foreground uppercase font-bold">
-                        {t("steps.autoText")}
-                      </p>
-                    </div>
-                    <Switch
-                      checked={showCaptions}
-                      onCheckedChange={setShowCaptions}
-                    />
                   </div>
                 </div>
                 <Button

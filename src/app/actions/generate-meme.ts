@@ -3,6 +3,7 @@
 import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
+import { getStyleById } from "@/lib/styles";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
 
@@ -20,12 +21,14 @@ export async function generateMemeAction(formData: FormData) {
     }
 
     const file = formData.get("image") as File;
-    const style = formData.get("style") as string;
-    const stylePrompt = formData.get("prompt") as string || "";
+    const styleId = formData.get("style") as string;
 
-    if (!file || !style) {
+    if (!file || !styleId) {
       return { success: false, error: "Image and style are required." };
     }
+
+    const styleConfig = getStyleById(styleId);
+    const stylePrompt = styleConfig?.prompt || "";
 
     // 2. 扣除积分 (调用 SQL 函数)
     const { error: creditError } = await supabase.rpc('deduct_credits', {
@@ -68,8 +71,8 @@ export async function generateMemeAction(formData: FormData) {
 
     // 构建图片生成提示词
     const imagePrompt = stylePrompt
-      ? `${stylePrompt} ${style} style`
-      : `Transform this image into ${style} style meme`;
+      ? `${stylePrompt}`
+      : `Transform this image into ${styleConfig?.name || styleId} style sticker`;
 
     // 使用 generateImages 生成风格化图片
     const imageResult = await model.generateImages({
@@ -108,7 +111,7 @@ export async function generateMemeAction(formData: FormData) {
       systemInstruction: "You are a witty meme creator. Generate humorous 'top' and 'bottom' captions for the provided image in JSON format.",
     });
 
-    const captionPrompt = `Analyze this ${style} style meme image. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
+    const captionPrompt = `Analyze this ${styleConfig?.name || styleId} style sticker image. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
     const captionResult = await textModel.generateContent([
       { inlineData: { data: generatedImageBase64, mimeType: "image/png" } },
       captionPrompt
@@ -122,7 +125,7 @@ export async function generateMemeAction(formData: FormData) {
     const { error: dbError } = await supabase.from('memes').insert({
       user_id: user.id,
       original_url: publicUrl,
-      style: style,
+      style: styleId,
       prompt: imagePrompt,
       captions: captions,
       generated_url: generatedPublicUrl,

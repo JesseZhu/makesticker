@@ -20,6 +20,9 @@ export const metadata: Metadata = {
   description: "Create viral AI stickers in seconds",
 };
 
+// Supabase 项目 URL，用于 preconnect
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -27,6 +30,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        {SUPABASE_URL && (
+          <>
+            <link rel="preconnect" href={SUPABASE_URL} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={SUPABASE_URL} />
+          </>
+        )}
+      </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <I18nProvider>
           <ThemeProvider
