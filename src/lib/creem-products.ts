@@ -37,8 +37,8 @@ export const CREEM_PRODUCTS: CreemProduct[] = [
   {
     id: "prod_hCYOaOALsue1XQCYjauud",
     name: "50 Credits",
-    displayPrice: "$4.99",
-    price: 499,
+    displayPrice: "$5.00",
+    price: 500,
     currency: "USD",
     credits: 50,
     billingType: "onetime",

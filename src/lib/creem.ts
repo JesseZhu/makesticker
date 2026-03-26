@@ -6,13 +6,23 @@ if (!apiKey) {
   throw new Error("CREEM_API_KEY is missing!");
 }
 
+const creemApiKey = apiKey;
+const creemServerUrl = creemApiKey.startsWith("creem_test")
+  ? "https://test-api.creem.io"
+  : "https://api.creem.io";
+
 // 初始化 Creem SDK
 const creem = new Creem({
-  apiKey,
+  apiKey: creemApiKey,
+  serverURL: creemServerUrl,
 });
 
+export function getCreemClient() {
+  return creem;
+}
+
 export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
-  const isTest = apiKey.startsWith("creem_test");
+  const isTest = creemApiKey.startsWith("creem_test");
   const baseUrl = isTest
     ? "https://test-api.creem.io/v1"
     : "https://api.creem.io/v1";
@@ -20,7 +30,7 @@ export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
   const response = await fetch(`${baseUrl}${endpoint}`, {
     ...options,
     headers: {
-      "x-api-key": apiKey,
+      "x-api-key": creemApiKey,
       "Content-Type": "application/json",
       ...options.headers,
     },
@@ -31,7 +41,7 @@ export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
     try {
       const errorJson = await response.json();
       errorDetail = errorJson.message || JSON.stringify(errorJson);
-    } catch (e) {
+    } catch {
       errorDetail = `HTTP ${response.status}: ${response.statusText}`;
     }
     throw new Error(errorDetail);
@@ -55,7 +65,6 @@ export async function createCheckout(
     const checkout = await creem.checkouts.create({
       productId,
       successUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/profile?status=success`,
-      cancelUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/?status=cancel`,
       requestId: `order_${userId}_${Date.now()}`,
       customer: {
         email,
@@ -69,8 +78,9 @@ export async function createCheckout(
 
     console.log("[Creem] Checkout created:", checkout);
     return checkout;
-  } catch (error: any) {
-    console.error("[Creem] Checkout error:", error.message, error.response?.body);
-    throw new Error(error.message || "Failed to create checkout");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to create checkout";
+    console.error("[Creem] Checkout error:", message);
+    throw new Error(message);
   }
 }

@@ -95,6 +95,19 @@ export async function handleSubscriptionGrant(
     uni: string; // 幂等约束字段
   },
 ) {
+  const { data: existingGrant } = await db
+    .from("creem_subscriptions")
+    .select("id")
+    .eq("uni", params.uni)
+    .maybeSingle();
+
+  if (existingGrant) {
+    console.log(
+      `[handleSubscriptionGrant] Subscription grant ${params.uni} already processed, skipping.`,
+    );
+    return { skipped: true, entitlementGranted: false };
+  }
+
   // 1. 插入/更新订阅记录
   const { error: subError } = await db.from("creem_subscriptions").upsert(
     {
