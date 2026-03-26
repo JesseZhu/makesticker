@@ -20,6 +20,7 @@
     "showCaptions": "显示文案",
     "autoText": "自动生成文案文字",
     "btnGenerate": "立即生成贴纸",
+    "uploadNew": "继续生成",
     "btnGenerating": "AI 正在发力..."
   },
   "features": {

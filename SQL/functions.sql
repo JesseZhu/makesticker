@@ -50,8 +50,8 @@ BEGIN
 
   -- 查询用户订阅状态
   SELECT
-    COALESCE(MAX(current_period_end) > NOW(), FALSE),
-    COALESCE(MAX(status) IN ('active','trialing'), FALSE)
+    MAX(current_period_end) > NOW() OR MAX(current_period_end) IS NULL,
+    MAX(status) IN ('active','trialing')
   INTO sub_end, sub_active
   FROM public.creem_subscriptions
   WHERE user_id = user_uuid;
@@ -313,6 +313,19 @@ BEGIN
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+
+-- ── add_credits (退款/回滚已扣积分) ─────────────────────────────
+CREATE OR REPLACE FUNCTION public.add_credits(user_uuid UUID, amount INTEGER)
+RETURNS VOID AS $$
+BEGIN
+  UPDATE public.profiles
+  SET credits = credits + amount
+  WHERE id = user_uuid;
+
+  INSERT INTO public.transactions (user_id, credit_change, remaining, source_type)
+  VALUES (user_uuid, amount, amount, 'refund');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ── rls_auto_enable ─────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()

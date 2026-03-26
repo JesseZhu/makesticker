@@ -1,30 +1,42 @@
-import { NextResponse } from 'next/server'
-// The client you created from the Server-Side Auth instructions
-import { createClient } from '@/utils/supabase/server'
+import { NextResponse } from "next/server";
+import type { EmailOtpType } from "@supabase/supabase-js";
+import { createClient } from "@/utils/supabase/server";
+
+function isEmailOtpType(type: string | null): type is EmailOtpType {
+  return type === "signup" || type === "invite" || type === "magiclink" || type === "recovery" || type === "email_change" || type === "email";
+}
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url)
-  const code = searchParams.get('code')
-  // if "next" is in search params, use it as the redirection URL
-  const next = searchParams.get('next') ?? '/'
+  const { searchParams, origin } = new URL(request.url);
+  const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash");
+  const type = searchParams.get("type");
+  const nextPath = type === "recovery" ? "/auth/reset-password" : "/";
+  const nextUrl = new URL(nextPath, origin);
+  const supabase = await createClient();
 
   if (code) {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+
     if (!error) {
-      const forwardedHost = request.headers.get('x-forwarded-host') // Safe way to get the host
-      const isLocalEnv = process.env.NODE_ENV === 'development'
-      if (isLocalEnv) {
-        // we can be sure that there is no proxy in between in local dev
-        return NextResponse.redirect(`${origin}${next}`)
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`)
-      } else {
-        return NextResponse.redirect(`${origin}${next}`)
-      }
+      return NextResponse.redirect(nextUrl.toString());
     }
+
+    console.error("[auth/callback] exchangeCodeForSession failed:", error);
   }
 
-  // return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/auth/auth-code-error`)
+  if (tokenHash && isEmailOtpType(type)) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type,
+    });
+
+    if (!error) {
+      return NextResponse.redirect(nextUrl.toString());
+    }
+
+    console.error("[auth/callback] verifyOtp failed:", error);
+  }
+
+  return NextResponse.redirect(`${origin}/auth/auth-code-error`);
 }

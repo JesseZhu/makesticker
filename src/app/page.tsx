@@ -53,8 +53,8 @@ import { useI18n } from "@/components/i18n-provider";
 import { CREEM_PRODUCTS } from "@/lib/creem-products";
 import Link from "next/link";
 import { STYLES } from "@/lib/styles";
+import { deductCreditsAction, refundCreditsAction } from "@/app/actions/deduct-credits";
 import {
-  splitIntoGrid,
   downloadAsZip,
   downloadAsFile,
 } from "@/lib/image-processing";
@@ -184,6 +184,17 @@ export default function HomePage() {
     setTransparentUrl(null);
     setSplitUrls([]);
 
+    // 先扣积分（原子操作，防止并发超扣）
+    const deductResult = await deductCreditsAction(2);
+    if (!deductResult.success) {
+      toast.error(deductResult.error || "积分不足");
+      setGenPhase("idle");
+      return;
+    }
+    if (deductResult.remainingCredits !== undefined) {
+      setCredits(deductResult.remainingCredits);
+    }
+
     try {
       // 1. 调用后端生成接口，后端根据 styleId + modelId 调用大模型
       const res = await fetch("/api/generate", {
@@ -212,17 +223,55 @@ export default function HomePage() {
       const tUrl = removeData.transparentDataUrl;
       setTransparentUrl(tUrl);
 
-      // 2b. 裁剪为 9 格
-      const tiles = await splitIntoGrid(tUrl);
+      // 2b. 调用服务端智能裁切
+      const cropRes = await fetch("/api/crop-grid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: tUrl }),
+      });
+      const cropData = await cropRes.json();
+      if (!cropData.success) throw new Error(cropData.error);
+      // 按 index 排序后提取 imageData
+      const tiles = cropData.cells
+        .sort((a: any, b: any) => a.index - b.index)
+        .map((c: any) => c.imageData);
       setSplitUrls(tiles);
 
       setGenPhase("done");
       toast.success("Sticker created!");
+
     } catch (err: any) {
       toast.error(err.message || "Generation failed");
+      // 生成失败，回滚已扣积分并刷新积分显示
+      await refundCreditsAction(2);
+      const refreshSupabase = createClient();
+      const { data: profile } = await refreshSupabase
+        .from("profiles")
+        .select("credits")
+        .single();
+      if (profile) setCredits(profile.credits);
       setGenPhase("idle");
     }
   };
+
+  const handleResetGeneration = () => {
+    setFile(null);
+    setPreviewUrl(null);
+    setRawImageUrl(null);
+    setTransparentUrl(null);
+    setSplitUrls([]);
+    setGenPhase("idle");
+  };
+
+  // 生成完成后自动重置上传区域，允许用户继续上传新图片
+  useEffect(() => {
+    if (genPhase === "done") {
+      setFile(null);
+      setPreviewUrl(null);
+      setRawImageUrl(null);
+      setTransparentUrl(null);
+    }
+  }, [genPhase]);
 
   // 辅助函数：将分转换为显示价格
   const formatPrice = (cents: number, currency: string = "USD") => {
@@ -538,7 +587,7 @@ export default function HomePage() {
                   size="lg"
                   className="w-full h-16 text-lg font-black uppercase gap-3 shadow-2xl rounded-2xl"
                   onClick={handleGenerate}
-                  disabled={genPhase !== "idle"}
+                  disabled={!file || (genPhase !== "idle" && genPhase !== "done")}
                 >
                   <Wand2
                     className={

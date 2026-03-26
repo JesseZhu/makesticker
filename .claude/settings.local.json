@@ -51,7 +51,9 @@
       "Bash(npx tsc:*)",
       "Bash(npm run:*)",
       "mcp__plugin_chrome-devtools-mcp_chrome-devtools__upload_file",
-      "WebFetch(domain:docs.poof.bg)"
+      "WebFetch(domain:docs.poof.bg)",
+      "WebFetch(domain:bsyunzocqebuovtlzgyo.supabase.co)",
+      "Bash(open -a \"Google Chrome\" --args --remote-debugging-port=9222)"
     ]
   },
   "enableAllProjectMcpServers": true,
