@@ -43,7 +43,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
-import { generateMemeAction } from "./actions/generate-meme";
 import { checkInAction, getCheckInStatus } from "./actions/user-actions";
 import { createCheckoutAction } from "./actions/creem-actions";
 import { CreemCheckout } from "@creem_io/nextjs";
@@ -54,6 +53,11 @@ import { useI18n } from "@/components/i18n-provider";
 import { CREEM_PRODUCTS } from "@/lib/creem-products";
 import Link from "next/link";
 import { STYLES } from "@/lib/styles";
+import {
+  splitIntoGrid,
+  downloadAsZip,
+  downloadAsFile,
+} from "@/lib/image-processing";
 
 export default function HomePage() {
   const { t } = useI18n();
@@ -62,8 +66,6 @@ export default function HomePage() {
   const pricingRef = useRef<HTMLElement>(null);
   const [selectedStyle, setSelectedStyle] = useState("ghibli");
   const [showCaptions] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [isPaying, setIsPaying] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [captions, setCaptions] = useState({ top: "", bottom: "" });
@@ -71,6 +73,14 @@ export default function HomePage() {
   const [credits, setCredits] = useState<number | null>(null);
   const [plan, setPlan] = useState<string>("Basic");
   const [hasCheckedIn, setHasCheckedIn] = useState<boolean | null>(null); // null = loading
+  const [isPaying, setIsPaying] = useState<string | null>(null);
+  // 生成流程状态：idle | generating | processing | done
+  const [genPhase, setGenPhase] = useState<"idle" | "generating" | "processing" | "done">("idle");
+  const [rawImageUrl, setRawImageUrl] = useState<string | null>(null);
+  const [transparentUrl, setTransparentUrl] = useState<string | null>(null);
+  const [splitUrls, setSplitUrls] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState("gemini-flash");
+  const [isDragging, setIsDragging] = useState(false);
   const supabase = createClient();
 
   useEffect(() => {
@@ -167,21 +177,51 @@ export default function HomePage() {
       toast.error(t("steps.upload"));
       return;
     }
-    setIsGenerating(true);
-    const formData = new FormData();
-    formData.append("image", file);
-    formData.append("style", selectedStyle);
 
-    const result = await generateMemeAction(formData);
-    if (result.success) {
-      setCaptions(result.captions);
-      if (result.imageUrl) setPreviewUrl(result.imageUrl);
-      setCredits((prev) => (prev !== null ? prev - 1 : null));
+    // 重置状态
+    setGenPhase("generating");
+    setRawImageUrl(null);
+    setTransparentUrl(null);
+    setSplitUrls([]);
+
+    try {
+      // 1. 调用后端生成接口，后端根据 styleId + modelId 调用大模型
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ styleId: selectedStyle, modelId: selectedModel }),
+      });
+      const data = await res.json();
+
+      if (!data.success) throw new Error(data.error);
+
+      // 生成完成，进入图片处理阶段
+      setRawImageUrl(data.imageUrl);
+
+      // 2. 处理阶段：去背景 + 9 宫格裁剪
+      setGenPhase("processing");
+
+      // 2a. 调用 ClipDrop AI 移除背景
+      const removeRes = await fetch("/api/remove-background", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: data.imageUrl }),
+      });
+      const removeData = await removeRes.json();
+      if (!removeData.success) throw new Error(removeData.error);
+      const tUrl = removeData.transparentDataUrl;
+      setTransparentUrl(tUrl);
+
+      // 2b. 裁剪为 9 格
+      const tiles = await splitIntoGrid(tUrl);
+      setSplitUrls(tiles);
+
+      setGenPhase("done");
       toast.success("Sticker created!");
-    } else {
-      toast.error(result.error);
+    } catch (err: any) {
+      toast.error(err.message || "Generation failed");
+      setGenPhase("idle");
     }
-    setIsGenerating(false);
   };
 
   // 辅助函数：将分转换为显示价格
@@ -331,14 +371,13 @@ export default function HomePage() {
           </div>
           <div className="relative">
             {previewUrl ? (
-              <>
+              <div className="space-y-4">
                 <div className="relative rounded-2xl overflow-hidden border border-border max-w-md mx-auto">
                   <img
                     src={previewUrl}
                     className="w-full object-contain block"
                     style={{ maxHeight: "400px" }}
                   />
-                  {/* Top caption */}
                   {showCaptions && captions.top && (
                     <div className="absolute top-3 inset-x-3 text-center pointer-events-none">
                       <p className="text-white font-black text-xl uppercase leading-[0.9] drop-shadow-[0_2px_2px_rgba(0,0,0,1)] [text-stroke:1px_black] px-1">
@@ -346,7 +385,6 @@ export default function HomePage() {
                       </p>
                     </div>
                   )}
-                  {/* Bottom caption */}
                   {showCaptions && captions.bottom && (
                     <div className="absolute bottom-3 inset-x-3 text-center pointer-events-none">
                       <p className="text-white font-black text-xl uppercase leading-[0.9] drop-shadow-[0_2px_2px_rgba(0,0,0,1)] [text-stroke:1px_black] px-1">
@@ -355,7 +393,7 @@ export default function HomePage() {
                     </div>
                   )}
                 </div>
-                <div className="flex justify-center mt-4">
+                <div className="flex justify-center">
                   <label className="cursor-pointer">
                     <Button
                       variant="outline"
@@ -385,21 +423,38 @@ export default function HomePage() {
                     />
                   </label>
                 </div>
-              </>
+              </div>
             ) : (
-              <label className="group border-2 border-dashed border-border hover:border-primary/50 transition-all rounded-3xl p-12 flex flex-col items-center justify-center gap-4 bg-card/50 cursor-pointer">
+              <div
+                className={`border-2 border-dashed rounded-3xl p-12 flex flex-col items-center justify-center gap-4 bg-card/50 cursor-pointer transition-all ${isDragging ? "border-primary bg-primary/5 scale-[1.02]" : "border-border hover:border-primary/50"}`}
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(true); }}
+                onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setIsDragging(false); }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setIsDragging(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (file && file.type.startsWith("image/")) {
+                    setFile(file);
+                    setPreviewUrl(URL.createObjectURL(file));
+                  }
+                }}
+                onClick={() => document.getElementById("file-input")?.click()}
+              >
                 <div className="p-5 rounded-full bg-primary/10 group-hover:bg-primary/20 transition-all">
                   <Upload className="w-8 h-8 text-primary" />
                 </div>
                 <div className="text-center">
                   <p className="font-bold text-lg">
-                    {t("steps.uploadHint")}
+                    {isDragging ? t("steps.uploadDrop") : t("steps.uploadHint")}
                   </p>
                   <p className="text-sm text-muted-foreground mt-1">
                     {t("steps.uploadFormats")}
                   </p>
                 </div>
                 <input
+                  id="file-input"
                   type="file"
                   className="hidden"
                   accept="image/*"
@@ -411,12 +466,12 @@ export default function HomePage() {
                     }
                   }}
                 />
-              </label>
+              </div>
             )}
           </div>
-        </section>
+          </section>
 
-            <section>
+        <section>
               <div className="flex items-center gap-3 mb-6">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg shadow-primary/20 text-xs">
                   2
@@ -464,7 +519,7 @@ export default function HomePage() {
                     <Label className="text-sm font-bold opacity-80">
                       {t("steps.aiModel")}
                     </Label>
-                    <Select defaultValue="gemini-flash">
+                    <Select value={selectedModel} onValueChange={setSelectedModel}>
                       <SelectTrigger className="bg-background/50 h-11">
                         <SelectValue />
                       </SelectTrigger>
@@ -483,19 +538,145 @@ export default function HomePage() {
                   size="lg"
                   className="w-full h-16 text-lg font-black uppercase gap-3 shadow-2xl rounded-2xl"
                   onClick={handleGenerate}
-                  disabled={isGenerating}
+                  disabled={genPhase !== "idle"}
                 >
-                  {isGenerating ? (
-                    <Wand2 className="animate-spin" />
-                  ) : (
-                    <Wand2 />
-                  )}{" "}
-                  {isGenerating
+                  <Wand2
+                    className={
+                      genPhase === "generating" || genPhase === "processing"
+                        ? "animate-spin"
+                        : ""
+                    }
+                  />
+                  {genPhase === "generating" || genPhase === "processing"
                     ? t("steps.btnGenerating")
                     : t("steps.btnGenerate")}
                 </Button>
               </Card>
             </section>
+
+        {/* 生成结果区：进度条 + 贴纸展示 */}
+        {(genPhase === "generating" || genPhase === "processing" || genPhase === "done") && (
+          <section className="space-y-6">
+            {/* 进度条 */}
+            {(genPhase === "generating" || genPhase === "processing") && (
+              <div className="flex flex-col items-center justify-center rounded-3xl border border-border bg-card/50 p-12 gap-6">
+                <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Wand2 className="w-8 h-8 text-primary animate-spin" />
+                </div>
+                <div className="space-y-2 text-center">
+                  <p className="font-bold text-lg">
+                    {genPhase === "generating"
+                      ? "正在生成中，请稍后"
+                      : "正在处理中，请稍后"}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {genPhase === "generating"
+                      ? "AI 正在为您创作精彩内容..."
+                      : "AI 正在移除背景 + 裁剪九宫格..."}
+                  </p>
+                </div>
+                <div className="w-full max-w-xs h-2 rounded-full bg-muted overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-500"
+                    style={{
+                      width: genPhase === "generating" ? "60%" : "90%",
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* 生成完成 */}
+            {genPhase === "done" && (
+              <div className="bg-card rounded-3xl border border-border p-8 space-y-8">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-lg text-xs">
+                    ✨
+                  </div>
+                  <h3 className="text-xl font-bold tracking-tight">生成的表情包</h3>
+                </div>
+
+                {/* 透明底原图 */}
+                {transparentUrl && (
+                  <div className="text-center">
+                    <p className="text-sm font-bold text-muted-foreground mb-3 uppercase tracking-widest">
+                      透明底原图
+                    </p>
+                    <div className="relative inline-block rounded-2xl overflow-hidden border border-border"
+                      style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23f6f6f6'/%3E%3Cpath d='M0 0h10v10H0z' fill='%23eee'/%3E%3Cpath d='M0 0h5v5H0zM5 5h5v5H5z' fill='%23fff'/%3E%3C/svg%3E\")", backgroundRepeat: "repeat" }}
+                    >
+                      <img
+                        src={transparentUrl}
+                        className="w-full max-w-md mx-auto block"
+                        style={{ maxHeight: "300px" }}
+                      />
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 rounded-full gap-2 font-bold"
+                      onClick={() =>
+                        downloadAsFile(transparentUrl, "sticker_transparent.png")
+                      }
+                    >
+                      <Download className="w-4 h-4" />
+                      下载透明底图片
+                    </Button>
+                  </div>
+                )}
+
+                {/* 九宫格裁剪结果 */}
+                {splitUrls.length > 0 && (
+                  <div className="text-center">
+                    <p className="text-sm font-bold text-muted-foreground mb-3 uppercase tracking-widest">
+                      九宫格贴纸（点击单独保存 / 打包下载）
+                    </p>
+                    <div className="grid grid-cols-3 gap-3 max-w-sm mx-auto mb-4">
+                      {splitUrls.map((url, i) => (
+                        <button
+                          key={i}
+                          className="relative aspect-square rounded-xl overflow-hidden border border-border hover:border-primary/50 hover:scale-105 transition-all cursor-pointer"
+                          style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Crect width='10' height='10' fill='%23f6f6f6'/%3E%3Cpath d='M0 0h10v10H0z' fill='%23eee'/%3E%3Cpath d='M0 0h5v5H0zM5 5h5v5H5z' fill='%23fff'/%3E%3C/svg%3E\")", backgroundRepeat: "repeat" }}
+                          onClick={() => downloadAsFile(url, `sticker_${i + 1}.png`)}
+                        >
+                          <img
+                            src={url}
+                            className="w-full h-full object-contain"
+                            alt={`Sticker ${i + 1}`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      className="gap-2 font-bold rounded-full"
+                      onClick={() => downloadAsZip(splitUrls, "stickers.zip")}
+                    >
+                      <Download className="w-4 h-4" />
+                      打包下载全部（ZIP）
+                    </Button>
+                  </div>
+                )}
+
+                {/* 重新生成 */}
+                <div className="flex justify-center">
+                  <Button
+                    variant="outline"
+                    className="rounded-full gap-2 font-bold"
+                    onClick={() => {
+                      setGenPhase("idle");
+                      setRawImageUrl(null);
+                      setTransparentUrl(null);
+                      setSplitUrls([]);
+                    }}
+                  >
+                    <Upload className="w-4 h-4" />
+                    重新生成
+                  </Button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Features Section */}
         <section ref={featuresRef} className="py-20 scroll-mt-20">

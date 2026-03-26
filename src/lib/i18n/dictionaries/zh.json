@@ -12,6 +12,7 @@
   "steps": {
     "upload": "上传你的图片",
     "uploadHint": "点击或拖拽图片到此处上传",
+    "uploadDrop": "松开上传",
     "uploadFormats": "支持 PNG, JPG, WEBP (最大 5MB)",
     "pickStyle": "选择 AI 风格",
     "generate": "生成贴纸",

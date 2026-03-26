@@ -12,6 +12,7 @@
   "steps": {
     "upload": "Upload Your Image",
     "uploadHint": "Click or drag image to upload",
+    "uploadDrop": "Release to upload",
     "uploadFormats": "Supports PNG, JPG, WEBP (Max 5MB)",
     "pickStyle": "Pick an AI Style",
     "generate": "Generate",

@@ -15,6 +15,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
+  const [isReset, setIsReset] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const supabase = createClient();
 
@@ -72,6 +73,31 @@ export default function LoginPage() {
     if (error) toast.error(`Error connecting to ${provider}`);
   };
 
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email) {
+      toast.error("Please enter your email address");
+      return;
+    }
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      });
+      if (error) throw error;
+      toast.success("Password reset email sent!", {
+        description: "Check your inbox and follow the link to reset your password.",
+      });
+      setIsReset(false);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to send reset email.");
+      toast.error("Error", { description: err.message });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50/50 dark:bg-zinc-950 p-4">
       <Card className="w-full max-w-md shadow-xl border-2 border-primary/5">
@@ -82,10 +108,10 @@ export default function LoginPage() {
             </div>
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight">
-            {isSignUp ? "Create an Account" : "Welcome Back"}
+            {isReset ? "Reset Password" : isSignUp ? "Create an Account" : "Welcome Back"}
           </CardTitle>
           <CardDescription>
-            {isSignUp ? "Sign up for MakeSticker" : "Sign in to your account"}
+            {isReset ? "We'll send you a link to reset your password" : isSignUp ? "Sign up for MakeSticker" : "Sign in to your account"}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -97,28 +123,66 @@ export default function LoginPage() {
             </Alert>
           )}
 
-          <form onSubmit={handleAuth} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input 
-                id="email" type="email" placeholder="m@example.com" 
-                value={email} onChange={(e) => setEmail(e.target.value)}
-                required 
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input 
-                id="password" type="password" 
-                value={password} onChange={(e) => setPassword(e.target.value)}
-                required 
-              />
-            </div>
-            <Button className="w-full font-bold h-11" type="submit" disabled={isLoading}>
-              {isLoading ? "Processing..." : (isSignUp ? "Create Account (Sign Up)" : "Sign In")}
-            </Button>
-          </form>
+          {isReset ? (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email" type="email" placeholder="m@example.com"
+                  value={email} onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <Button className="w-full font-bold h-11" type="submit" disabled={isLoading}>
+                {isLoading ? "Sending..." : "Send Reset Link"}
+              </Button>
+              <div className="text-center text-sm text-muted-foreground">
+                <button
+                  onClick={(e) => { e.preventDefault(); setIsReset(false); setErrorMsg(null); }}
+                  className="text-primary hover:underline font-bold"
+                  type="button"
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleAuth} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email" type="email" placeholder="m@example.com"
+                  value={email} onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  {!isSignUp && (
+                    <button
+                      type="button"
+                      onClick={() => { setIsReset(true); setErrorMsg(null); }}
+                      className="text-xs text-primary hover:underline font-bold"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <Input
+                  id="password" type="password"
+                  value={password} onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <Button className="w-full font-bold h-11" type="submit" disabled={isLoading}>
+                {isLoading ? "Processing..." : (isSignUp ? "Create Account (Sign Up)" : "Sign In")}
+              </Button>
+            </form>
+          )}
 
+          {!isReset && (
+          <>
           <div className="relative">
             <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
             <div className="relative flex justify-center text-xs uppercase">
@@ -134,10 +198,13 @@ export default function LoginPage() {
               <Mail className="w-4 h-4" /> Google
             </Button>
           </div>
-          
+          </>
+          )}
+
+          {!isReset && (
           <div className="text-center text-sm text-muted-foreground mt-4">
             {isSignUp ? "Already have an account?" : "New to MakeSticker?"}{" "}
-            <button 
+            <button
               onClick={(e) => { e.preventDefault(); setIsSignUp(!isSignUp); setErrorMsg(null); }}
               className="text-primary hover:underline font-bold"
               type="button"
@@ -145,6 +212,7 @@ export default function LoginPage() {
               {isSignUp ? "Log In here" : "Sign Up Now"}
             </button>
           </div>
+          )}
         </CardContent>
       </Card>
     </div>
