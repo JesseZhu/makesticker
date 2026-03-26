@@ -10,7 +10,8 @@ type Dictionary = typeof en;
 interface I18nContextType {
   locale: Language;
   setLocale: (lang: Language) => void;
-  t: (path: string) => string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  t: (path: string, opts?: { returnObjects?: boolean }) => any;
 }
 
 const dictionaries: Record<Language, any> = { en, zh };
@@ -36,14 +37,15 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("locale", lang);
   };
 
-  const t = (path: string) => {
+  const t = (path: string, opts?: { returnObjects?: boolean }): string | unknown[] => {
     const keys = path.split(".");
     let current: any = dictionaries[locale];
     for (const key of keys) {
       if (current[key] === undefined) return path;
       current = current[key];
     }
-    return current;
+    if (opts?.returnObjects) return current;
+    return typeof current === "object" ? path : current;
   };
 
   return (

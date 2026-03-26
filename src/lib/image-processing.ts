@@ -128,7 +128,7 @@ export async function splitIntoGrid(imageUrl: string): Promise<string[]> {
         contentH,
       );
 
-      results.push(canvasToDataUrl(canvas));
+      results.push(canvasToDataUrl(canvas, "image/png"));
     }
   }
 
@@ -145,7 +145,8 @@ export async function downloadAsZip(
   const zip = new JSZip();
 
   for (let i = 0; i < dataUrls.length; i++) {
-    const base64 = dataUrls[i].split(",")[1];
+    const parts = dataUrls[i].split(",");
+    const base64 = parts[1];
     if (base64) {
       zip.file(`sticker_${String(i + 1).padStart(2, "0")}.png`, base64, {
         base64: true,
@@ -158,16 +159,35 @@ export async function downloadAsZip(
 }
 
 /**
- * 将 Data URL 作为文件下载
+ * 下载文件：支持 data URL 或外部 URL
  */
-export function downloadAsFile(dataUrl: string, fileName: string): void {
-  const base64 = dataUrl.split(",")[1];
+export async function downloadAsFile(urlOrDataUrl: string, fileName: string): Promise<void> {
+  try {
+    let blob: Blob;
+    if (urlOrDataUrl.startsWith("data:")) {
+      blob = dataURLToBlob(urlOrDataUrl);
+    } else {
+      const res = await fetch(urlOrDataUrl);
+      if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
+      blob = await res.blob();
+    }
+    triggerDownload(blob, fileName);
+  } catch (e) {
+    console.error("[downloadAsFile] failed:", e);
+  }
+}
+
+function dataURLToBlob(dataUrl: string): Blob {
+  const parts = dataUrl.split(",");
+  const mime = parts[0].match(/:(.*?);/)?.[1] || "image/png";
+  const base64 = parts[1];
+  if (!base64) throw new Error("Invalid data URL");
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  triggerDownload(new Blob([bytes], { type: "image/png" }), fileName);
+  return new Blob([bytes], { type: mime });
 }
 
 // ─── helpers ────────────────────────────────────────────────────────────────

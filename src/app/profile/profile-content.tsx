@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   Sparkles,
   ImageIcon,
@@ -103,7 +103,12 @@ export function ProfileContent({
   const [txPage, setTxPage] = useState(0);
   const [hasMoreTx, setHasMoreTx] = useState(initialTransactions.length === 10);
   const [isPaying, setIsPaying] = useState<string | null>(null);
-  const supabase = createClient();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabaseRef = useRef<any>(null);
+  const getSupabase = () => {
+    if (!supabaseRef.current) supabaseRef.current = createClient();
+    return supabaseRef.current;
+  };
 
   const loadMoreTransactions = async () => {
     const nextPage = txPage + 1;
@@ -114,7 +119,7 @@ export function ProfileContent({
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from("memes").delete().eq("id", id);
+    const { error } = await getSupabase().from("memes").delete().eq("id", id);
     if (!error) {
       setMemes((prev) => prev.filter((m) => m.id !== id));
       toast.success("Sticker deleted");
@@ -184,7 +189,7 @@ export function ProfileContent({
               variant="ghost"
               className="rounded-2xl font-bold text-muted-foreground hover:text-destructive hover:bg-destructive/5 shrink-0"
               onClick={() =>
-                supabase.auth.signOut().then(() => (window.location.href = "/"))
+                getSupabase().auth.signOut().then(() => (window.location.href = "/"))
               }
             >
               Sign Out

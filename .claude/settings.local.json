@@ -53,7 +53,19 @@
       "mcp__plugin_chrome-devtools-mcp_chrome-devtools__upload_file",
       "WebFetch(domain:docs.poof.bg)",
       "WebFetch(domain:bsyunzocqebuovtlzgyo.supabase.co)",
-      "Bash(open -a \"Google Chrome\" --args --remote-debugging-port=9222)"
+      "Bash(open -a \"Google Chrome\" --args --remote-debugging-port=9222)",
+      "Bash(vercel --version)",
+      "Bash(vercel:*)",
+      "Bash(grep -rn \"generateImages\\\\|imagen\\\\|ImageGeneration\" /Users/Jesse/Documents/makememe-clone/node_modules/@google/ --include=*.d.ts)",
+      "Bash(npm view:*)",
+      "Bash(npm info:*)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(list\\(d.get\\(''''dist-tags'''',{}\\).keys\\(\\)\\)\\)\")",
+      "Bash(grep -n \"generateImage\\\\|generateImages\\\\| Imagen\" /Users/Jesse/Documents/makememe-clone/node_modules/@google-cloud/vertexai/build/src/ --include=*.d.ts -r)",
+      "Bash(grep -rn \"generateImage\\\\|imagen\\\\|image.*generat\" /Users/Jesse/Documents/makememe-clone/node_modules/@google-cloud/vertexai/build/src/ --include=*.d.ts)",
+      "Bash(npm uninstall:*)",
+      "Bash(printf 'https://bsyunzocqebuovtlzgyo.supabase.co\\\\n')",
+      "Bash(printf 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJzeXVuem9jcWVidW92dGx6Z3lvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM2NTYyMjMsImV4cCI6MjA4OTIzMjIyM30.aq7iFRmF0b92td1glgHx4kje83hvxv0fSbRNu6tuRUM\\\\n')",
+      "mcp__plugin_chrome-devtools-mcp_chrome-devtools__fill"
     ]
   },
   "enableAllProjectMcpServers": true,

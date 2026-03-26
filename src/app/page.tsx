@@ -67,12 +67,18 @@ export default function HomePage() {
   const [selectedStyle, setSelectedStyle] = useState("ghibli");
   const [showCaptions] = useState(true);
   const [file, setFile] = useState<File | null>(null);
+  const features = (t("features.items", { returnObjects: true }) ?? []) as unknown as {title: string; desc: string}[];
+  const faqItems = (t("faq.items", { returnObjects: true }) ?? []) as unknown as {q: string; a: string}[];
+  const basicFeatures = (t("pricing.basic.features", { returnObjects: true }) ?? []) as unknown as string[];
+  const proFeatures = (t("pricing.pro.features", { returnObjects: true }) ?? []) as unknown as string[];
+  const oneTimeFeatures = (t("pricing.oneTime.features", { returnObjects: true }) ?? []) as unknown as string[];
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [captions, setCaptions] = useState({ top: "", bottom: "" });
   const [user, setUser] = useState<any>(null);
   const [credits, setCredits] = useState<number | null>(null);
   const [plan, setPlan] = useState<string>("Basic");
   const [hasCheckedIn, setHasCheckedIn] = useState<boolean | null>(null); // null = loading
+  const [isCheckingIn, setIsCheckingIn] = useState(false);
   const [isPaying, setIsPaying] = useState<string | null>(null);
   // 生成流程状态：idle | generating | processing | done
   const [genPhase, setGenPhase] = useState<"idle" | "generating" | "processing" | "done">("idle");
@@ -81,16 +87,21 @@ export default function HomePage() {
   const [splitUrls, setSplitUrls] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("gemini-flash");
   const [isDragging, setIsDragging] = useState(false);
-  const supabase = createClient();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabaseRef = useRef<any>(null);
+  const getSupabase = () => {
+    if (!supabaseRef.current) supabaseRef.current = createClient();
+    return supabaseRef.current;
+  };
 
   useEffect(() => {
     const init = async () => {
       const {
         data: { user },
-      } = await supabase.auth.getUser();
+      } = await getSupabase().auth.getUser();
       setUser(user);
       if (user) {
-        const { data: profile } = await supabase
+        const { data: profile } = await getSupabase()
           .from("profiles")
           .select("credits, plan")
           .eq("id", user.id)
@@ -157,7 +168,7 @@ export default function HomePage() {
       if (res.success && res.checkoutUrl) {
         window.location.href = res.checkoutUrl;
       } else {
-        toast.error("Payment failed", { description: res.error });
+        toast.error("Payment failed");
         setIsPaying(null);
       }
     } catch (error) {
@@ -266,10 +277,9 @@ export default function HomePage() {
   // 生成完成后自动重置上传区域，允许用户继续上传新图片
   useEffect(() => {
     if (genPhase === "done") {
+      // 清理上传区状态，允许继续上传新图片
       setFile(null);
       setPreviewUrl(null);
-      setRawImageUrl(null);
-      setTransparentUrl(null);
     }
   }, [genPhase]);
 
@@ -326,9 +336,12 @@ export default function HomePage() {
               <Button
                 variant="outline"
                 size="sm"
+                disabled={isCheckingIn}
                 className="rounded-full gap-2 bg-primary/5 border-primary/20 text-primary font-bold transition-all"
                 onClick={async () => {
+                  setIsCheckingIn(true);
                   const r = await checkInAction();
+                  setIsCheckingIn(false);
                   if (r.success) {
                     setHasCheckedIn(true);
                     setCredits((prev) => (prev !== null ? prev + 1 : prev));
@@ -336,8 +349,12 @@ export default function HomePage() {
                   }
                 }}
               >
-                <CalendarCheck className="w-4 h-4" />
-                <span>Check-in</span>
+                {isCheckingIn ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <CalendarCheck className="w-4 h-4" />
+                )}
+                <span>{isCheckingIn ? "Checking in..." : "Check-in"}</span>
               </Button>
             )}
             <LanguageToggle />
@@ -380,7 +397,7 @@ export default function HomePage() {
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive cursor-pointer flex items-center gap-2"
                       onClick={() =>
-                        supabase.auth
+                        getSupabase().auth
                           .signOut()
                           .then(() => (window.location.href = "/"))
                       }
@@ -660,17 +677,17 @@ export default function HomePage() {
                         style={{ maxHeight: "300px" }}
                       />
                     </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-3 rounded-full gap-2 font-bold"
-                      onClick={() =>
-                        downloadAsFile(transparentUrl, "sticker_transparent.png")
-                      }
-                    >
-                      <Download className="w-4 h-4" />
-                      下载透明底图片
-                    </Button>
+                    <div className="flex justify-center mt-3">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full gap-2 font-bold"
+                        onClick={() => downloadAsFile(transparentUrl!, "sticker_transparent.png")}
+                      >
+                        <Download className="w-4 h-4" />
+                        下载透明底图片
+                      </Button>
+                    </div>
                   </div>
                 )}
 
@@ -738,7 +755,7 @@ export default function HomePage() {
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {(t("features.items", { returnObjects: true }) as Array<{title: string; desc: string}>).map((f, i) => (
+            {features.map((f, i) => (
               <Card
                 key={i}
                 className="rounded-2xl border border-border p-6 text-center hover:border-primary/30 transition-all"
@@ -779,7 +796,7 @@ export default function HomePage() {
                 </div>
               </CardHeader>
               <CardContent className="p-8 pt-4 flex-1 space-y-4">
-                {t("pricing.basic.features", { returnObjects: true }).map(
+                {basicFeatures.map(
                   (f: string) => (
                     <div
                       key={f}
@@ -826,7 +843,7 @@ export default function HomePage() {
                 </div>
               </CardHeader>
               <CardContent className="p-8 pt-4 flex-1 space-y-4">
-                {t("pricing.pro.features", { returnObjects: true }).map(
+                {proFeatures.map(
                   (f: string) => (
                     <div
                       key={f}
@@ -894,7 +911,7 @@ export default function HomePage() {
                 </div>
               </CardHeader>
               <CardContent className="p-8 pt-4 flex-1 space-y-4">
-                {t("pricing.oneTime.features", { returnObjects: true }).map(
+                {oneTimeFeatures.map(
                   (f: string) => (
                     <div
                       key={f}
@@ -954,7 +971,7 @@ export default function HomePage() {
             </h2>
           </div>
           <div className="max-w-2xl mx-auto space-y-4">
-            {(t("faq.items", { returnObjects: true }) as Array<{q: string; a: string}>).map((item, i) => (
+            {faqItems.map((item, i) => (
               <Card key={i} className="rounded-2xl border border-border p-6">
                 <h3 className="font-bold text-base mb-2">{item.q}</h3>
                 <p className="text-sm text-muted-foreground">{item.a}</p>

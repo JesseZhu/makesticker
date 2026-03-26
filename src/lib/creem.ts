@@ -1,28 +1,28 @@
 import { Creem } from "creem";
 
-const apiKey = process.env.CREEM_API_KEY;
+let creem: Creem | null = null;
 
-if (!apiKey) {
-  throw new Error("CREEM_API_KEY is missing!");
-}
-
-const creemApiKey = apiKey;
-const creemServerUrl = creemApiKey.startsWith("creem_test")
-  ? "https://test-api.creem.io"
-  : "https://api.creem.io";
-
-// 初始化 Creem SDK
-const creem = new Creem({
-  apiKey: creemApiKey,
-  serverURL: creemServerUrl,
-});
-
-export function getCreemClient() {
+function getCreemClient(): Creem {
+  if (!creem) {
+    const apiKey = process.env.CREEM_API_KEY;
+    if (!apiKey) {
+      throw new Error("CREEM_API_KEY is missing!");
+    }
+    const isTest = apiKey.startsWith("creem_test");
+    const serverUrl = isTest
+      ? "https://test-api.creem.io"
+      : "https://api.creem.io";
+    creem = new Creem({ apiKey, serverURL: serverUrl });
+  }
   return creem;
 }
 
+export { getCreemClient };
+
 export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
-  const isTest = creemApiKey.startsWith("creem_test");
+  const apiKey = process.env.CREEM_API_KEY;
+  if (!apiKey) throw new Error("CREEM_API_KEY is missing!");
+  const isTest = apiKey.startsWith("creem_test");
   const baseUrl = isTest
     ? "https://test-api.creem.io/v1"
     : "https://api.creem.io/v1";
@@ -30,7 +30,7 @@ export async function fetchCreem(endpoint: string, options: RequestInit = {}) {
   const response = await fetch(`${baseUrl}${endpoint}`, {
     ...options,
     headers: {
-      "x-api-key": creemApiKey,
+      "x-api-key": apiKey,
       "Content-Type": "application/json",
       ...options.headers,
     },
@@ -62,7 +62,7 @@ export async function createCheckout(
   // 使用 SDK 创建 checkout
   try {
     console.log("[Creem] Creating checkout for product:", productId);
-    const checkout = await creem.checkouts.create({
+    const checkout = await getCreemClient().checkouts.create({
       productId,
       successUrl: `${process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"}/profile?status=success`,
       requestId: `order_${userId}_${Date.now()}`,

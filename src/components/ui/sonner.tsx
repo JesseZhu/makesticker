@@ -1,16 +1,22 @@
 "use client"
 
 import { useTheme } from "next-themes"
+import { useEffect, useState } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  const { theme = "system", resolvedTheme } = useTheme()
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
+      theme={mounted ? (resolvedTheme as ToasterProps["theme"]) : undefined}
+      className="group"
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -36,9 +42,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      position="top-right"
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "group",
+          error: "text-red-500 border-red-200 bg-red-50 dark:text-red-400 dark:border-red-900 dark:bg-red-950",
         },
       }}
       {...props}

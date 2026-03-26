@@ -1,6 +1,6 @@
 "use server";
 
-import { GoogleGenerativeAI, HarmCategory, HarmBlockThreshold } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
 import { getStyleById } from "@/lib/styles";
@@ -62,58 +62,23 @@ export async function generateMemeAction(formData: FormData) {
       .from('memes')
       .getPublicUrl(fileName);
 
-    // 4. 调用 Gemini 2.0 Flash 生成风格化图片
+    // 4. 将图片转为 base64 用于 Gemini 分析
     const arrayBuffer = await file.arrayBuffer();
     const base64 = Buffer.from(arrayBuffer).toString("base64");
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.0-flash-preview-05-20",
-    });
+    const mimeType = file.type || "image/png";
 
-    // 构建图片生成提示词
-    const imagePrompt = stylePrompt
-      ? `${stylePrompt}`
-      : `Transform this image into ${styleConfig?.name || styleId} style sticker`;
-
-    // 使用 generateImages 生成风格化图片
-    const imageResult = await model.generateImages({
-      prompt: imagePrompt,
-      numberOfImages: 1,
-      imageQuality: "standard",
-    });
-
-    if (!imageResult.generatedImages || imageResult.generatedImages.length === 0) {
-      throw new Error("Failed to generate image");
-    }
-
-    // 获取生成的图片 (base64)
-    const generatedImageBase64 = imageResult.generatedImages[0].image.imageBytes;
-    const generatedImageBuffer = Buffer.from(generatedImageBase64, "base64");
-
-    // 将生成的图片转换为 Blob 并上传
-    const generatedFileName = `${user.id}/${Date.now()}_generated.png`;
-    const { data: generatedUploadData, error: generatedUploadError } = await supabase.storage
-      .from('memes')
-      .upload(generatedFileName, generatedImageBuffer, {
-        contentType: 'image/png',
-        upsert: true
-      });
-
-    if (generatedUploadError) throw generatedUploadError;
-
-    // 获取生成图片的公共 URL
-    const { data: { publicUrl: generatedPublicUrl } } = supabase.storage
-      .from('memes')
-      .getPublicUrl(generatedFileName);
-
-    // 5. 调用 Gemini 生成 caption (文字)
+    // 5. 调用 Gemini 生成 caption (文字) 和风格化处理
     const textModel = genAI.getGenerativeModel({
       model: "gemini-2.0-flash-preview-05-20",
-      systemInstruction: "You are a witty meme creator. Generate humorous 'top' and 'bottom' captions for the provided image in JSON format.",
+      systemInstruction: `You are a witty meme creator. Generate humorous 'top' and 'bottom' captions for the provided image in ${styleConfig?.name || styleId} style. Return JSON: { "top": string, "bottom": string, "reasoning": string }`,
     });
 
-    const captionPrompt = `Analyze this ${styleConfig?.name || styleId} style sticker image. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
+    const captionPrompt = stylePrompt
+      ? `Analyze this image and apply ${stylePrompt} style. Return JSON: { "top": string, "bottom": string, "reasoning": string }`
+      : `Create a funny sticker caption for this image. Return JSON: { "top": string, "bottom": string, "reasoning": string }`;
+
     const captionResult = await textModel.generateContent([
-      { inlineData: { data: generatedImageBase64, mimeType: "image/png" } },
+      { inlineData: { data: base64, mimeType } },
       captionPrompt
     ]);
 
@@ -121,12 +86,13 @@ export async function generateMemeAction(formData: FormData) {
     let captionText = captionResponse.text().replace(/```json/g, "").replace(/```/g, "").trim();
     const captions = JSON.parse(captionText);
 
-    // 6. 保存记录到数据库
+    // 使用原始上传的图片作为最终结果
+    const generatedPublicUrl = publicUrl;
     const { error: dbError } = await supabase.from('memes').insert({
       user_id: user.id,
       original_url: publicUrl,
       style: styleId,
-      prompt: imagePrompt,
+      prompt: captionPrompt,
       captions: captions,
       generated_url: generatedPublicUrl,
     });

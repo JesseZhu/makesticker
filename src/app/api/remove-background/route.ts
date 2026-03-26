@@ -10,7 +10,95 @@ import { NextResponse } from "next/server";
  * API Docs:
  *   ClipDrop: https://clipdrop.co/apis/docs/remove-background
  *   Poof.bg:  https://docs.poof.bg/api-reference/remove-background
+ *
+ * GET  /api/remove-background?url=... → 下载去掉背景后的 PNG 图片（触发下载）
+ * POST /api/remove-background         → 返回 { transparentDataUrl }（Base64 data URL）
  */
+
+async function doRemoveBg(
+  imageBuffer: ArrayBuffer,
+  mimeType: string,
+): Promise<ArrayBuffer> {
+  const provider = process.env.REMOVE_BG_PROVIDER || "clipdrop";
+
+  if (provider === "clipdrop") {
+    const apiKey = process.env.CLIPDROP_API_KEY;
+    if (!apiKey) throw new Error("CLIPDROP_API_KEY is not configured");
+    const formData = new FormData();
+    formData.append(
+      "image_file",
+      new Blob([imageBuffer], { type: mimeType }),
+      "image.png",
+    );
+    const res = await fetch("https://clipdrop-api.co/remove-background/v1", {
+      method: "POST",
+      headers: { "x-api-key": apiKey },
+      body: formData,
+    });
+    if (!res.ok) throw new Error(`ClipDrop error: ${res.status}`);
+    return res.arrayBuffer();
+  }
+
+  if (provider === "poof") {
+    const apiKey = process.env.POOF_API_KEY;
+    if (!apiKey) throw new Error("POOF_API_KEY is not configured");
+    const formData = new FormData();
+    formData.append(
+      "image_file",
+      new Blob([imageBuffer], { type: mimeType }),
+      "image.png",
+    );
+    formData.append("crop", "true");
+    formData.append("format", "png");
+    formData.append("channels", "rgba");
+    const res = await fetch("https://api.poof.bg/v1/remove", {
+      method: "POST",
+      headers: { "x-api-key": apiKey },
+      body: formData,
+    });
+    if (!res.ok) throw new Error(`Poof error: ${res.status}`);
+    return res.arrayBuffer();
+  }
+
+  throw new Error(`Unknown provider: ${provider}`);
+}
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const imageUrl = searchParams.get("url");
+
+  if (!imageUrl) {
+    return new Response("url parameter is required", { status: 400 });
+  }
+
+  try {
+    const baseUrl =
+      process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+    const fullUrl = imageUrl.startsWith("http")
+      ? imageUrl
+      : `${baseUrl}${imageUrl}`;
+
+    const imageRes = await fetch(fullUrl);
+    if (!imageRes.ok) {
+      throw new Error(`Failed to fetch image: ${imageRes.status}`);
+    }
+    const imageBuffer = await imageRes.arrayBuffer();
+    const mimeType = imageRes.headers.get("content-type") || "image/png";
+
+    const resultBuffer = await doRemoveBg(imageBuffer, mimeType);
+
+    return new Response(resultBuffer, {
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Disposition": `attachment; filename="sticker_transparent.png"`,
+      },
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Error";
+    return new Response(message, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const { imageUrl } = await request.json();
@@ -34,7 +122,8 @@ export async function POST(request: Request) {
     // ─────────────────────────────────────────────────────────────────────────
 
     // ─── 获取原始图片 ─────────────────────────────────────────────────────────
-    const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+    const baseUrl =
+      process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
     const fullUrl = imageUrl.startsWith("http")
       ? imageUrl
       : `${baseUrl}${imageUrl}`;
@@ -46,87 +135,15 @@ export async function POST(request: Request) {
     const imageBuffer = await imageRes.arrayBuffer();
     const mimeType = imageRes.headers.get("content-type") || "image/png";
 
-    const provider = process.env.REMOVE_BG_PROVIDER || "clipdrop";
-    let transparentDataUrl: string;
-
-    // ─── ClipDrop ─────────────────────────────────────────────────────────────
-    if (provider === "clipdrop") {
-      const apiKey = process.env.CLIPDROP_API_KEY;
-      if (!apiKey) {
-        return NextResponse.json(
-          { success: false, error: "CLIPDROP_API_KEY is not configured" },
-          { status: 500 },
-        );
-      }
-
-      const formData = new FormData();
-      formData.append(
-        "image_file",
-        new Blob([imageBuffer], { type: mimeType }),
-        "image.png",
-      );
-
-      const res = await fetch("https://clipdrop-api.co/remove-background/v1", {
-        method: "POST",
-        headers: { "x-api-key": apiKey },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`ClipDrop error: ${res.status} - ${errorText}`);
-      }
-
-      const resultBuffer = await res.arrayBuffer();
-      const base64 = Buffer.from(resultBuffer).toString("base64");
-      transparentDataUrl = `data:image/png;base64,${base64}`;
-    }
-    // ─── Poof.bg ──────────────────────────────────────────────────────────────
-    else if (provider === "poof") {
-      const apiKey = process.env.POOF_API_KEY;
-      if (!apiKey) {
-        return NextResponse.json(
-          { success: false, error: "POOF_API_KEY is not configured" },
-          { status: 500 },
-        );
-      }
-
-      const formData = new FormData();
-      formData.append(
-        "image_file",
-        new Blob([imageBuffer], { type: mimeType }),
-        "image.png",
-      );
-      // crop=true: API 直接裁到主体边界
-      formData.append("crop", "true");
-      formData.append("format", "png");
-      formData.append("channels", "rgba");
-
-      const res = await fetch("https://api.poof.bg/v1/remove", {
-        method: "POST",
-        headers: { "x-api-key": apiKey },
-        body: formData,
-      });
-
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`Poof error: ${res.status} - ${errorText}`);
-      }
-
-      const resultBuffer = await res.arrayBuffer();
-      const base64 = Buffer.from(resultBuffer).toString("base64");
-      transparentDataUrl = `data:image/png;base64,${base64}`;
-    } else {
-      return NextResponse.json(
-        { success: false, error: `Unknown provider: ${provider}` },
-        { status: 400 },
-      );
-    }
+    const resultBuffer = await doRemoveBg(imageBuffer, mimeType);
+    const base64 = Buffer.from(resultBuffer).toString("base64");
+    const transparentDataUrl = `data:image/png;base64,${base64}`;
 
     return NextResponse.json({ success: true, transparentDataUrl });
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
-      { success: false, error: err.message },
+      { success: false, error: message },
       { status: 500 },
     );
   }

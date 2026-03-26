@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Sparkles, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -17,10 +17,14 @@ export default function ResetPasswordPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
-  const [supabase] = useState(() => createClient());
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabaseRef = useRef<any>(null);
   const router = useRouter();
 
   useEffect(() => {
+    if (!supabaseRef.current) supabaseRef.current = createClient();
+    const supabase = supabaseRef.current;
+
     let isMounted = true;
 
     const ensureRecoverySession = async () => {
@@ -44,7 +48,7 @@ export default function ResetPasswordPage() {
     return () => {
       isMounted = false;
     };
-  }, [router, supabase.auth]);
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +62,7 @@ export default function ResetPasswordPage() {
     }
 
     setIsLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
+    const { error } = await supabaseRef.current.auth.updateUser({ password });
 
     if (error) {
       toast.error(error.message);
