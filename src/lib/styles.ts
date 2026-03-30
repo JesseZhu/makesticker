@@ -17,8 +17,49 @@ export const STYLES: StyleConfig[] = [
     id: "ghibli",
     name: "Ghibli",
     image: "/styles/Ghibli.webp",
-    prompt:
-      "Transform this image in the style of Studio Ghibli anime, hand-drawn animation aesthetic, soft colors, whimsical atmosphere, fantasy scenery",
+    prompt: `
+      Create a 3x3 grid of lego-style pixel art emoticon stickers based on the provided portrait.
+
+Character consistency:
+- same face, same identity
+- Asian toddler girl
+- two pigtails
+- black and grey plaid headband with red polka-dot bow
+- pink hooded jacket
+
+Style:
+- retro pixel art
+- lego-like blocky style
+- limited color palette
+
+Each sticker:
+- thick white outline
+- black background
+- golden-yellow label with white pixel font
+
+Expressions and labels (exact text):
+
+Row 1:
+Whatever – eye-roll
+Voy! – celebrating with stars
+Heh – wink
+
+Row 2:
+No way! – shocked
+Aww – cute with hearts
+Bpo-hbo – crying with big blue tears
+
+Row 3:
+Meh... – bored with cloud
+So touched – happy tears
+Colebrate! – jumping with confetti
+
+Important:
+- exact spelling required
+- consistent character across all panels
+- all effects in pixel style
+- no realistic rendering
+      `,
   },
   {
     id: "pixar",

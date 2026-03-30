@@ -53,6 +53,7 @@ import { useI18n } from "@/components/i18n-provider";
 import { CREEM_PRODUCTS } from "@/lib/creem-products";
 import Link from "next/link";
 import { STYLES } from "@/lib/styles";
+import { MODELS, getModelById } from "@/lib/models";
 import { deductCreditsAction, refundCreditsAction } from "@/app/actions/deduct-credits";
 import {
   downloadAsZip,
@@ -85,7 +86,7 @@ export default function HomePage() {
   const [rawImageUrl, setRawImageUrl] = useState<string | null>(null);
   const [transparentUrl, setTransparentUrl] = useState<string | null>(null);
   const [splitUrls, setSplitUrls] = useState<string[]>([]);
-  const [selectedModel, setSelectedModel] = useState("gemini-flash");
+  const [selectedModel, setSelectedModel] = useState(MODELS[0].id);
   const [isDragging, setIsDragging] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabaseRef = useRef<any>(null);
@@ -196,7 +197,8 @@ export default function HomePage() {
     setSplitUrls([]);
 
     // 先扣积分（原子操作，防止并发超扣）
-    const deductResult = await deductCreditsAction(2);
+    const modelConfig = getModelById(selectedModel);
+    const deductResult = await deductCreditsAction(modelConfig?.credits || 2);
     if (!deductResult.success) {
       toast.error(deductResult.error || "积分不足");
       setGenPhase("idle");
@@ -207,11 +209,16 @@ export default function HomePage() {
     }
 
     try {
+      // 将图片转为 base64
+      const arrayBuffer = await file.arrayBuffer();
+      const imageBase64 = Buffer.from(arrayBuffer).toString("base64");
+      const mimeType = file.type || "image/png";
+
       // 1. 调用后端生成接口，后端根据 styleId + modelId 调用大模型
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ styleId: selectedStyle, modelId: selectedModel }),
+        body: JSON.stringify({ styleId: selectedStyle, modelId: selectedModel, imageBase64, mimeType }),
       });
       const data = await res.json();
 
@@ -254,7 +261,7 @@ export default function HomePage() {
     } catch (err: any) {
       toast.error(err.message || "Generation failed");
       // 生成失败，回滚已扣积分并刷新积分显示
-      await refundCreditsAction(2);
+      await refundCreditsAction(modelConfig?.credits || 2);
       const refreshSupabase = createClient();
       const { data: profile } = await refreshSupabase
         .from("profiles")
@@ -590,12 +597,11 @@ export default function HomePage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="gemini-flash">
-                          Gemini 1.5 Flash (1 Credit)
-                        </SelectItem>
-                        <SelectItem value="gemini-pro">
-                          Gemini 1.5 Pro (3 Credits)
-                        </SelectItem>
+                        {MODELS.filter(m => m.enabled).map(m => (
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.name}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
